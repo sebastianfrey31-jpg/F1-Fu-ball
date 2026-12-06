@@ -131,7 +131,7 @@ data class Player(val name: String, val jersey: String, val pos: String, val sub
 
 data class Lineup(val teamId: String, val formation: String, val starters: List<Player>, val bench: List<Player>)
 
-data class MatchDetails(val stats: List<StatLine>, val lineups: List<Lineup>)
+data class MatchDetails(val stats: List<StatLine>, val lineups: List<Lineup>, val odds: Triple<Double, Double, Double>? = null)
 
 data class Scorer(val rank: Int, val name: String, val teamId: String, val team: String, val goals: Int, val games: Int, val assists: Int)
 
@@ -209,7 +209,7 @@ object Espn {
                 bench = players.filter { !it.second }.map { it.first },
             )
         }.sortedBy { if (it.teamId == homeId) 0 else 1 }
-        return MatchDetails(stats, lineups)
+        return MatchDetails(stats, lineups, Predictor.parseOdds(json))
     }
 
     // ---------------- Torjäger ----------------

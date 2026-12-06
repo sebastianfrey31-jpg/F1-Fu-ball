@@ -92,7 +92,7 @@ class FootballStore private constructor(private val context: Context) {
             }
             if (!ok) error("Keine Verbindung")
             file("fetched").writeText(now.toString())
-            load().copy(fetchedAt = now).also { _data.value = it }
+            load().copy(fetchedAt = now).also { _data.value = it; withContext(Dispatchers.IO) { runCatching { TipBook(context).update(it) } } }
         }
     }
 
@@ -109,7 +109,7 @@ class FootballStore private constructor(private val context: Context) {
         if (fresh.isEmpty()) error("Keine Verbindung")
         val byId = fresh.associateBy { it.id }
         val merged = cur.matches.map { byId[it.id] ?: it } + fresh.filter { f -> cur.matches.none { it.id == f.id } }
-        FootballData(sort(merged), cur.tables, now).also { _data.value = it }
+        FootballData(sort(merged), cur.tables, now).also { _data.value = it; withContext(Dispatchers.IO) { runCatching { TipBook(context).update(it) } } }
     }
 
     private val details = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, MatchDetails>>()

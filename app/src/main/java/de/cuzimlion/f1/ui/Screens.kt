@@ -651,6 +651,20 @@ fun SettingsScreen() {
         item { RivalSettings(s) { change -> update(change) } }
         item {
             AppCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Prognosen", fontWeight = FontWeight.Bold)
+                            Text("Chancen und Tipp für kommende Spiele (aus Toren, Form, Heimvorteil und Quoten)", style = MaterialTheme.typography.bodySmall, color = Gray.textFaint)
+                        }
+                        Switch(checked = s.predictions, onCheckedChange = { v -> update { it.copy(predictions = v) } })
+                    }
+                }
+            }
+        }
+        if (s.predictions) item { TipStatsCard() }
+        item {
+            AppCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Design", fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

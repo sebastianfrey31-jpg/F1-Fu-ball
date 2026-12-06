@@ -65,6 +65,9 @@ import de.cuzimlion.f1.data.FootballData
 import de.cuzimlion.f1.data.FootballStore
 import de.cuzimlion.f1.data.Logos
 import de.cuzimlion.f1.data.Match
+import de.cuzimlion.f1.data.Prediction
+import de.cuzimlion.f1.data.Predictor
+import de.cuzimlion.f1.data.TipBook
 import de.cuzimlion.f1.data.MatchDetails
 import de.cuzimlion.f1.data.Player
 import de.cuzimlion.f1.data.Scorer
@@ -150,6 +153,35 @@ object FbFmt {
     }
 }
 
+@Composable
+fun predictionsOn(): Boolean {
+    val context = LocalContext.current
+    val st by remember { de.cuzimlion.f1.data.F1Store.get(context) }.settings.collectAsState()
+    return st.predictions
+}
+
+/** Balken Heim / Remis / Gast mit Tipp. */
+@Composable
+fun PredictionBar(m: Match, p: Prediction, showTip: Boolean = true) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("PROGNOSE", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Gray.textFaint, letterSpacing = 1.2.sp)
+            Spacer(Modifier.weight(1f))
+            if (showTip) Text("Tipp ${p.tip}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold)
+        }
+        Row(Modifier.fillMaxWidth().height(8.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Box(Modifier.weight(p.home.toFloat().coerceAtLeast(0.03f)).fillMaxHeight().background(if (m.home.id == Espn.BAYERN) BayernRed else Color(0xFF3D6BFF), RoundedCornerShape(4.dp)))
+            Box(Modifier.weight(p.draw.toFloat().coerceAtLeast(0.03f)).fillMaxHeight().background(Gray.textFaint, RoundedCornerShape(4.dp)))
+            Box(Modifier.weight(p.away.toFloat().coerceAtLeast(0.03f)).fillMaxHeight().background(if (m.away.id == Espn.BAYERN) BayernRed else Color(0xFF3D6BFF), RoundedCornerShape(4.dp)))
+        }
+        Row {
+            Text("${m.home.short} ${p.pct(p.home)} %", style = MaterialTheme.typography.labelSmall, color = Gray.textMuted, maxLines = 1)
+            Text("Remis ${p.pct(p.draw)} %", Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, color = Gray.textMuted)
+            Text("${m.away.short} ${p.pct(p.away)} %", style = MaterialTheme.typography.labelSmall, color = Gray.textMuted, maxLines = 1)
+        }
+    }
+}
+
 // =====================================================================
 // Fußball-Reiter
 // =====================================================================
@@ -227,6 +259,7 @@ private fun BayernView(data: FootballData, now: Long) {
                 }
             }
         }
+        item { if (predictionsOn()) TipStatsCard() }
         if (upcoming.isNotEmpty()) {
             item {
                 AppCard(Modifier.fillMaxWidth()) {
@@ -277,7 +310,7 @@ fun FormDots(results: List<Char>) {
 
 /** Große Karte: nächstes oder laufendes Bayern-Spiel. */
 @Composable
-fun MatchHero(m: Match, now: Long, onClick: (() -> Unit)? = null) {
+fun MatchHero(m: Match, now: Long, onClick: (() -> Unit)? = null, prediction: Prediction? = null) {
     val nav = LocalNav.current
     val shape = RoundedCornerShape(24.dp)
     val accent = if (m.isLive) LiveRed else BayernRed
@@ -313,6 +346,10 @@ fun MatchHero(m: Match, now: Long, onClick: (() -> Unit)? = null) {
             HeroTeam(m.away, Modifier.weight(1f))
         }
         if (m.events.isNotEmpty()) GoalList(m, max = 6)
+        if (m.state == "pre" && predictionsOn()) {
+            val data = FootballStore.get(LocalContext.current).data.collectAsState().value
+            PredictionBar(m, prediction ?: remember(m.id, data.fetchedAt) { Predictor.predict(m, data) })
+        }
         if (m.venue.isNotBlank() && !m.isLive) Text(m.venue, style = MaterialTheme.typography.bodySmall, color = Gray.textFaint, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
     }
 }
@@ -355,6 +392,12 @@ fun MatchLine(m: Match, now: Long, showComp: Boolean = true) {
                 style = MaterialTheme.typography.labelSmall, color = if (m.isLive) LiveRed else Gray.textFaint,
                 fontWeight = if (m.isLive) FontWeight.Bold else FontWeight.Normal,
             )
+            if (m.state == "pre" && !m.isCancelled && predictionsOn()) {
+                val data = FootballStore.get(LocalContext.current).data.collectAsState().value
+                val p = remember(m.id, data.fetchedAt) { Predictor.predict(m, data) }
+                Spacer(Modifier.weight(1f))
+                Text("Tipp ${p.tip}", style = MaterialTheme.typography.labelSmall, color = Gray.textFaint, fontWeight = FontWeight.SemiBold)
+            }
         }
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(m.home.short, Modifier.weight(1f), textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -542,7 +585,10 @@ fun MatchScreen(id: String) {
             }
         }
         if (m == null) { item { EmptyCard("Spiel nicht gefunden.") }; return@LazyColumn }
-        item { MatchHero(m, now, onClick = {}) }
+        val on = predictionsOn()
+        val pred = if (m.state == "pre" && on) Predictor.predict(m, data, details?.odds) else null
+        item { MatchHero(m, now, onClick = {}, prediction = pred) }
+        if (on) item { PredictionCard(m, pred) }
         item {
             AppCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -611,6 +657,52 @@ fun MatchScreen(id: String) {
 }
 
 @Composable
+private fun PredictionCard(m: Match, pred: Prediction?) {
+    val context = LocalContext.current
+    val saved = remember(m.id, m.state) { TipBook(context).all()[m.id] }
+    if (pred == null && saved == null) return
+    AppCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (pred != null) {
+                SmallCaps("Warum dieser Tipp")
+                Text("Erwartete Tore: %.1f – %.1f".format(Locale.GERMAN, pred.xgHome, pred.xgAway), color = Gray.textSoft, style = MaterialTheme.typography.bodySmall)
+                pred.reasons.forEach { Text("• $it", color = Gray.textMuted, style = MaterialTheme.typography.bodySmall) }
+                Text("Nur eine Schätzung – Fußball bleibt Fußball.", color = Gray.textFaint, style = MaterialTheme.typography.labelSmall)
+            } else if (saved != null) {
+                SmallCaps("Prognose")
+                val res = saved.result
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Tipp vor dem Spiel: ${saved.tip}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    when {
+                        res == null -> Text(if (m.isLive) "läuft" else "", color = Gray.textFaint)
+                        saved.exactHit -> Text("Exakt richtig!", color = WinGreen, fontWeight = FontWeight.Bold)
+                        saved.tendencyHit -> Text("Tendenz richtig", color = WinGreen, fontWeight = FontWeight.Bold)
+                        else -> Text("Daneben", color = Color(0xFFF23F43), fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TipStatsCard() {
+    val context = LocalContext.current
+    val stats by produceState<Pair<de.cuzimlion.f1.data.TipStats, de.cuzimlion.f1.data.TipStats>?>(null) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { TipBook(context).let { it.stats(true) to it.stats(false) } }
+    }
+    val (b, a) = stats ?: return
+    if (a.count == 0) return
+    AppCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SmallCaps("Prognose-Bilanz")
+            if (b.count > 0) Text("Bayern: Tendenz ${b.tendencyPct} % richtig · exakt ${b.exactPct} %  (${b.count} Spiele)", style = MaterialTheme.typography.bodySmall, color = Gray.textSoft)
+            Text("Alle Spiele: Tendenz ${a.tendencyPct} % · exakt ${a.exactPct} %  (${a.count} Spiele)", style = MaterialTheme.typography.bodySmall, color = Gray.textMuted)
+        }
+    }
+}
+
+@Composable
 private fun StatBar(st: StatLine) {
     val h = st.home.filter { it.isDigit() || it == '.' }.toFloatOrNull() ?: 0f
     val a = st.away.filter { it.isDigit() || it == '.' }.toFloatOrNull() ?: 0f
@@ -668,6 +760,11 @@ fun BayernHomeCard(data: FootballData, now: Long) {
                 } else {
                     Text("${next.home.short} – ${next.away.short}", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${FbFmt.when_(next.time, now)} · in ${Fmt.countdown(next.time, now)}", color = Gray.textMuted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                    if (predictionsOn()) {
+                        val p = remember(next.id, data.fetchedAt) { Predictor.predict(next, data) }
+                        val bayernPct = if (next.home.id == Espn.BAYERN) p.home else p.away
+                        Text("Tipp ${p.tip} · Bayern-Sieg ${p.pct(bayernPct)} %", color = Gray.textFaint, style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
             TeamLogo(next.away, 34.dp)

@@ -208,4 +208,27 @@ class LogicTest {
         assertEquals(10, sc[2].games)
         assertEquals(2, sc[2].assists)
     }
+
+    @Test
+    fun predictionMakesSense() {
+        val ms = Espn.parseScoreboard(FootballSamples.scoreboard, Comp.BL)
+        val table = Espn.parseStandings(FootballSamples.standings)
+        // Schwacher Gegner dazu
+        val weak = table[0].copy(rank = 18, team = table[0].team.copy(id = "999", short = "Schwach"), goalsFor = 8, goalsAgainst = 35, played = 13)
+        val data = FootballData(ms, mapOf(Comp.BL to table + weak))
+        val game = ms[2].copy(home = ms[2].away, away = weak.team, state = "pre")
+        val p = de.cuzimlion.f1.data.Predictor.predict(game, data)
+        assertTrue("Bayern klar vorn: ${p.home}", p.home > 0.6)
+        assertEquals('H', p.tendency)
+        assertTrue(p.homeGoals > p.awayGoals)
+        assertEquals(1.0, p.home + p.draw + p.away, 1e-6)
+
+        val odds = de.cuzimlion.f1.data.Predictor.parseOdds(
+            """{"pickcenter":[{"homeTeamOdds":{"moneyLine":-750},"awayTeamOdds":{"moneyLine":1200},"drawOdds":{"moneyLine":700}}]}"""
+        )!!
+        assertTrue(odds.first > 0.8)
+        assertEquals(1.0, odds.first + odds.second + odds.third, 1e-6)
+        val withOdds = de.cuzimlion.f1.data.Predictor.predict(game, data, odds)
+        assertTrue(withOdds.withOdds)
+    }
 }

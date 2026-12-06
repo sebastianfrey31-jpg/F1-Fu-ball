@@ -188,6 +188,14 @@ class ScreenshotTest {
             rule.onAllNodesWithText(opp).onFirst().performClick(); rule.waitForIdle()
             waitFor("Statistik", 15_000)
             shot("a5-spiel")
+            fb.data.value.nextFor()?.let { n ->
+                rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle()
+                val o = if (n.home.id == Espn.BAYERN) n.away.short else n.home.short
+                rule.onAllNodesWithText(o).onFirst().performClick(); rule.waitForIdle(); waitFor("Warum", 10_000)
+                shot("a5p-prognose")
+                rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle()
+                rule.onAllNodesWithText(m.away.short.takeIf { m.home.id == Espn.BAYERN } ?: m.home.short).onFirst().performClick(); rule.waitForIdle()
+            }
             rule.onRoot().performTouchInput { swipeUp() }; rule.waitForIdle(); shot("a5b-spiel-statistik")
             rule.onRoot().performTouchInput { swipeUp() }; rule.waitForIdle(); shot("a5c-spiel-aufstellung")
             rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }

@@ -73,8 +73,12 @@ class BayernWidget : GlanceAppWidget() {
         val data = FootballStore.get(context).data.value
         val now = System.currentTimeMillis()
         val m = data.nextFor(now = now)
+        val tip = m?.takeIf { it.state == "pre" && de.cuzimlion.f1.data.F1Store.get(context).settings.value.predictions }?.let {
+            val p = de.cuzimlion.f1.data.Predictor.predict(it, data)
+            "Tipp ${p.tip} · ${p.pct(if (it.home.id == Espn.BAYERN) p.home else p.away)} % Sieg"
+        }
         val logos = listOfNotNull(m?.home?.id, m?.away?.id).associateWith { runCatching { Logos.get(context, it) }.getOrNull() }
-        provideContent { Content(context, data, m, logos, now) }
+        provideContent { Content(context, data, m, logos, now, tip) }
     }
 
     companion object {
@@ -88,7 +92,7 @@ class BayernWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 @Composable
-private fun Content(context: Context, data: FootballData, m: Match?, logos: Map<String, Bitmap?>, now: Long) {
+private fun Content(context: Context, data: FootballData, m: Match?, logos: Map<String, Bitmap?>, now: Long, tip: String?) {
     val size = LocalSize.current
     val open = actionStartActivity(
         Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -101,8 +105,8 @@ private fun Content(context: Context, data: FootballData, m: Match?, logos: Map<
                     Text("FC BAYERN", style = st(B.red, 12, FontWeight.Bold))
                     Text(if (data.matches.isEmpty()) "Öffne die App einmal zum Laden" else "Kein Spiel in Sicht", style = st(B.text, 13, FontWeight.Bold))
                 }
-            } else if (size.width.value >= 250) WideContent(data, m, logos, now, size)
-            else MatchContent(data, m, logos, now, size)
+            } else if (size.width.value >= 250) WideContent(data, m, logos, now, size, tip)
+            else MatchContent(data, m, logos, now, size, tip)
         }
     }
 }
@@ -118,7 +122,7 @@ private fun Logo(m: Match, home: Boolean, logos: Map<String, Bitmap?>, px: Int) 
 }
 
 @Composable
-private fun MatchContent(data: FootballData, m: Match, logos: Map<String, Bitmap?>, now: Long, size: DpSize) {
+private fun MatchContent(data: FootballData, m: Match, logos: Map<String, Bitmap?>, now: Long, size: DpSize, tip: String?) {
     val narrow = size.width.value < 200
     val logoPx = if (narrow) 36 else 44
     Column(GlanceModifier.fillMaxSize()) {
@@ -146,6 +150,7 @@ private fun MatchContent(data: FootballData, m: Match, logos: Map<String, Bitmap
         }
         Text("${m.home.abbr} – ${m.away.abbr}", style = st(B.muted, 12, FontWeight.Bold, TextAlign.Center), modifier = GlanceModifier.fillMaxWidth())
         Text(sub, style = st(if (m.isLive) B.live else B.faint, 11, FontWeight.Medium, TextAlign.Center), modifier = GlanceModifier.fillMaxWidth(), maxLines = 1)
+        if (tip != null && size.height.value > 170) Text(tip, style = st(B.muted, 10, FontWeight.Medium, TextAlign.Center), modifier = GlanceModifier.fillMaxWidth(), maxLines = 1)
 
         // Tore (live)
         val h = size.height.value
@@ -198,7 +203,7 @@ private fun MatchContent(data: FootballData, m: Match, logos: Map<String, Bitmap
 
 /** 4×2: links das Spiel, rechts Tore (live) bzw. Form, Tabellenplatz und nächste Spiele. */
 @Composable
-private fun WideContent(data: FootballData, m: Match, logos: Map<String, Bitmap?>, now: Long, size: DpSize) {
+private fun WideContent(data: FootballData, m: Match, logos: Map<String, Bitmap?>, now: Long, size: DpSize, tip: String?) {
     val h = size.height.value
     val ctx = androidx.glance.LocalContext.current
     fun go(target: String) = actionStartActivity(
@@ -226,6 +231,7 @@ private fun WideContent(data: FootballData, m: Match, logos: Map<String, Bitmap?
                 else -> "${de.cuzimlion.f1.ui.FbFmt.when_(m.time, now).substringBefore(" ·")} · in ${Fmt.countdown(m.time, now)}"
             }
             Text(sub, style = st(if (m.isLive) B.live else B.faint, 11, FontWeight.Medium, TextAlign.Center), modifier = GlanceModifier.fillMaxWidth(), maxLines = 1)
+        if (tip != null && size.height.value > 170) Text(tip, style = st(B.muted, 10, FontWeight.Medium, TextAlign.Center), modifier = GlanceModifier.fillMaxWidth(), maxLines = 1)
         }
         Spacer(GlanceModifier.width(12.dp))
         Box(GlanceModifier.width(1.dp).height((h - 40).coerceAtLeast(40f).dp).background(Color(0x33FFFFFF))) {}

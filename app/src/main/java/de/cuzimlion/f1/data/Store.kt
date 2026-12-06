@@ -36,6 +36,8 @@ data class F1Settings(
     val rivalIds: String = "",
     /** Design: system, dark, light */
     val theme: String = "dark",
+    /** Prognosen für Spiele anzeigen. */
+    val predictions: Boolean = true,
 )
 
 object Net {
@@ -84,6 +86,7 @@ class F1Store private constructor(context: Context) {
         rivalGoals = prefs.getBoolean("rivalGoals", true),
         rivalIds = prefs.getString("rivalIds", "") ?: "",
         theme = prefs.getString("theme", "dark") ?: "dark",
+        predictions = prefs.getBoolean("predictions", true),
     )
 
     fun updateSettings(change: (F1Settings) -> F1Settings) {
@@ -99,6 +102,7 @@ class F1Store private constructor(context: Context) {
             .putBoolean("rivalGoals", s.rivalGoals)
             .putString("rivalIds", s.rivalIds)
             .putString("theme", s.theme)
+            .putBoolean("predictions", s.predictions)
             .apply()
         _settings.value = s
     }
