@@ -125,18 +125,7 @@ class ScreenshotTest {
         val store = F1Store.get(rule.activity)
         val fb = FootballStore.get(rule.activity)
         val fbResult = runBlocking { store.refreshSeason(force = true); store.refreshNews(force = true); fb.refresh(force = true) }
-        val tests = listOf(
-            "https://api.jolpi.ca/ergast/f1/current.json" to "F1-App/2.0 (Android; +https://github.com/sebastianfrey31-jpg/F1-Fu-ball)",
-            "https://api.jolpi.ca/ergast/f1/current.json" to "okhttp/4.12.0",
-            "https://api.jolpi.ca/ergast/f1/current.json" to "",
-            "https://site.api.espn.com/apis/site/v2/sports/racing/f1/scoreboard" to "okhttp/4.12.0",
-            "https://site.api.espn.com/apis/v2/sports/racing/f1/standings" to "okhttp/4.12.0",
-            "https://site.api.espn.com/apis/site/v2/sports/racing/f1/scoreboard?dates=2026" to "okhttp/4.12.0",
-        )
-        File(dir, "f1-jolpica-probe.txt").writeText(tests.joinToString("\n") { (u, ua) ->
-            val req = okhttp3.Request.Builder().url(u).apply { if (ua.isNotBlank()) header("User-Agent", ua) }.build()
-            "$u [$ua]\n  -> " + runCatching { de.cuzimlion.f1.data.Net.http.newCall(req).execute().use { r -> val b = r.body?.string() ?: ""; "${r.code} ${b.length} " + b.take(1500) } }.getOrElse { "FEHLER $it" }
-        })
+        File(dir, "f1-jolpica-probe.txt").writeText("Jolpica: " + runCatching { de.cuzimlion.f1.data.Net.get("https://api.jolpi.ca/ergast/f1/current.json").length.toString() + " Zeichen" }.getOrElse { "FEHLER $it" })
         val probes = Comp.entries.flatMap { listOf(Espn.monthUrl(it, Espn.currentMonth()), Espn.todayUrl(it), Espn.standingsUrl(it)) }.joinToString("\n") { u ->
             u + "\n  -> " + runCatching { de.cuzimlion.f1.data.Net.get(u).let { "${it.length} Zeichen: " + it.take(100) } }.getOrElse { "FEHLER " + it }
         }

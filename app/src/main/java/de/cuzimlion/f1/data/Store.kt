@@ -51,8 +51,11 @@ object Net {
         .build()
 
     fun get(url: String): String {
+        // Jolpica steht hinter einer Bot-Sperre, die vorgetäuschte Browser blockt – dort ehrlich als App melden
+        val ua = if ("jolpi.ca" in url || "espn.com" in url) "F1-App/2.0 (Android; +https://github.com/sebastianfrey31-jpg/F1-Fu-ball)"
+        else "Mozilla/5.0 (Linux; Android 14) F1-App"
         val req = Request.Builder().url(url)
-            .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) F1-App")
+            .header("User-Agent", ua)
             .header("Accept-Language", "de-DE,de;q=0.9,en;q=0.8")
             .build()
         http.newCall(req).execute().use { r ->
