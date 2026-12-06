@@ -125,6 +125,13 @@ class ScreenshotTest {
         val store = F1Store.get(rule.activity)
         val fb = FootballStore.get(rule.activity)
         val fbResult = runBlocking { store.refreshSeason(force = true); store.refreshNews(force = true); fb.refresh(force = true) }
+        val f1urls = listOf("https://api.jolpi.ca/ergast/f1/current.json", "https://api.jolpi.ca/ergast/f1/2026.json",
+            "https://api.jolpi.ca/ergast/f1/current/driverStandings.json", "https://api.openf1.org/v1/meetings?year=2026",
+            "https://api.openf1.org/v1/sessions?year=2026&session_name=Race")
+        File(dir, "f1-jolpica-probe.txt").writeText(f1urls.joinToString("\n") { u ->
+            val req = okhttp3.Request.Builder().url(u).header("User-Agent", "Mozilla/5.0 (Linux; Android 14) F1-App").build()
+            u + "\n  -> " + runCatching { de.cuzimlion.f1.data.Net.http.newCall(req).execute().use { r -> "${r.code} " + (r.body?.string() ?: "").take(300) } }.getOrElse { "FEHLER $it" }
+        })
         val probes = Comp.entries.flatMap { listOf(Espn.monthUrl(it, Espn.currentMonth()), Espn.todayUrl(it), Espn.standingsUrl(it)) }.joinToString("\n") { u ->
             u + "\n  -> " + runCatching { de.cuzimlion.f1.data.Net.get(u).let { "${it.length} Zeichen: " + it.take(100) } }.getOrElse { "FEHLER " + it }
         }
