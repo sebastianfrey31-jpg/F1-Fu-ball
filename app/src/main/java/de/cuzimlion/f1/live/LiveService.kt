@@ -220,12 +220,26 @@ object Scheduler {
         set(context, REQ_LIVE, ACTION_LIVE, live?.first, null)
 
         // FC Bayern
-        val games = de.cuzimlion.f1.data.FootballStore.get(context).data.value.team().filter { !it.isOver && !it.isLive }
+        val fb = de.cuzimlion.f1.data.FootballStore.get(context).data.value
+        val games = fb.team().filter { !it.isOver && !it.isLive }
         val remindMin = s.remindMinutes.takeIf { it > 0 } ?: 15
         val fcbRemind = if (!s.bayernRemind) null else games.map { it.time - remindMin * 60_000L to it }.firstOrNull { it.first > now }
         set(context, REQ_FCB_REMIND, ACTION_REMIND, fcbRemind?.first, fcbRemind?.second?.let { m ->
             Event(m.time, "Bayern in $remindMin Min.: ${m.home.short} – ${m.away.short}", "${m.comp.label}${if (m.venue.isNotBlank()) " · " + m.venue else ""}")
         })
+        // Live-Dienst starten: für Aufstellung 75 Min. vorher, sonst 2 Min. vor Anpfiff; auch für Spiele der Konkurrenz
+        val starts = ArrayList<Long>()
+        games.firstOrNull { it.time > now }?.let { g ->
+            if (s.bayernLineup) starts += g.time - 75 * 60_000L
+            if (s.bayernLive) starts += g.time - 2 * 60_000L
+        }
+        if (s.rivalGoals) {
+            val rivals = Rivals.ids(s, fb)
+            fb.matches.firstOrNull { m -> !m.isOver && !m.isLive && m.time > now && !m.involves(de.cuzimlion.f1.data.Espn.BAYERN) && rivals.any { m.involves(it) } }
+                ?.let { starts += it.time - 2 * 60_000L }
+        }
+        set(context, REQ_FCB_LIVE, ACTION_FCB_LIVE, starts.filter { it > now }.minOrNull(), null)
+    })
         val fcbLive = if (!s.bayernLive) null else games.map { it.time - 2 * 60_000L }.firstOrNull { it > now }
         set(context, REQ_FCB_LIVE, ACTION_FCB_LIVE, fcbLive, null)
     }

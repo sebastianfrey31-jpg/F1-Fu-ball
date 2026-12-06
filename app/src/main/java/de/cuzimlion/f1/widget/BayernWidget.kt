@@ -200,9 +200,14 @@ private fun MatchContent(data: FootballData, m: Match, logos: Map<String, Bitmap
 @Composable
 private fun WideContent(data: FootballData, m: Match, logos: Map<String, Bitmap?>, now: Long, size: DpSize) {
     val h = size.height.value
+    val ctx = androidx.glance.LocalContext.current
+    fun go(target: String) = actionStartActivity(
+        Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(MainActivity.EXTRA_TAB, target)
+    )
     Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-        // Links: Spiel
-        Column(GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+        // Links: Spiel (antippen = Spiel-Details)
+        Column(GlanceModifier.defaultWeight().clickable(go("match:${m.id}")), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (m.isLive) "● LIVE" else "FC BAYERN", style = st(if (m.isLive) B.live else B.red, 11, FontWeight.Bold), modifier = GlanceModifier.defaultWeight())
                 Text(m.comp.short.uppercase(), style = st(B.faint, 10, FontWeight.Bold))
@@ -225,8 +230,8 @@ private fun WideContent(data: FootballData, m: Match, logos: Map<String, Bitmap?
         Spacer(GlanceModifier.width(12.dp))
         Box(GlanceModifier.width(1.dp).height((h - 40).coerceAtLeast(40f).dp).background(Color(0x33FFFFFF))) {}
         Spacer(GlanceModifier.width(12.dp))
-        // Rechts
-        Column(GlanceModifier.defaultWeight()) {
+        // Rechts (antippen = Spielplan bzw. Spiel, wenn es läuft)
+        Column(GlanceModifier.defaultWeight().clickable(go(if (m.isLive) "match:${m.id}" else "schedule"))) {
             val rowsFit = ((h - 30) / 18).toInt().coerceIn(2, 8)
             if (m.isLive || (m.isOver && m.events.isNotEmpty())) {
                 Text("TORE", style = st(B.faint, 10, FontWeight.Bold))

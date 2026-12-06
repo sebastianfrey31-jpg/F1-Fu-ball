@@ -37,17 +37,26 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/** Hell oder dunkel – wird in F1Root gesetzt, alle Farben lesen es live. */
+object Appearance {
+    var light by androidx.compose.runtime.mutableStateOf(false)
+}
+
+private fun c(dark: Long, light: Long) = Color(if (Appearance.light) light else dark)
+
 object Gray {
-    val bg = Color(0xFF1E1F22)
-    val card = Color(0xFF2B2D31)
-    val raised = Color(0xFF313338)
-    val high = Color(0xFF3F4147)
-    val bar = Color(0xFF111214)
-    val text = Color(0xFFF2F3F5)
-    val textSoft = Color(0xFFDBDEE1)
-    val textMuted = Color(0xFFB5BAC1)
-    val textFaint = Color(0xFF949BA4)
-    val outline = Color(0xFF4E5058)
+    val bg get() = c(0xFF1E1F22, 0xFFF2F3F5)
+    val card get() = c(0xFF2B2D31, 0xFFFFFFFF)
+    val raised get() = c(0xFF313338, 0xFFEBEDEF)
+    val high get() = c(0xFF3F4147, 0xFFDCDFE4)
+    val bar get() = c(0xFF111214, 0xFFFFFFFF)
+    val barSelected get() = c(0xFFFFFFFF, 0xFF1E1F22)
+    val text get() = c(0xFFF2F3F5, 0xFF1E1F22)
+    val textSoft get() = c(0xFFDBDEE1, 0xFF2E3035)
+    val textMuted get() = c(0xFFB5BAC1, 0xFF4E5058)
+    val textFaint get() = c(0xFF949BA4, 0xFF6D717A)
+    val outline get() = c(0xFF4E5058, 0xFFC4C9CE)
+    val liveBg get() = c(0xFF3A1416, 0xFFFFE4E6)
     val gold = Color(0xFFF0B232)
     val green = Color(0xFF23A55A)
     val glowBlue = Color(0xFF5B8DEF)
@@ -56,7 +65,19 @@ object Gray {
 val F1Red = Color(0xFFE10600)
 val LiveRed = Color(0xFFEF4444)
 
-private val scheme = darkColorScheme(
+private fun scheme() = if (Appearance.light) androidx.compose.material3.lightColorScheme(
+    primary = F1Red, onPrimary = Color.White,
+    primaryContainer = Color(0xFFFFDAD6), onPrimaryContainer = Gray.text,
+    secondary = F1Red, onSecondary = Color.White,
+    secondaryContainer = Gray.high, onSecondaryContainer = Gray.text,
+    background = Gray.bg, onBackground = Gray.text,
+    surface = Gray.card, onSurface = Gray.text,
+    surfaceVariant = Gray.raised, onSurfaceVariant = Gray.textMuted,
+    outline = Gray.outline, outlineVariant = Gray.high,
+    error = Color(0xFFD92D30),
+    surfaceContainerLowest = Gray.card, surfaceContainerLow = Gray.bg, surfaceContainer = Gray.card,
+    surfaceContainerHigh = Gray.raised, surfaceContainerHighest = Gray.high,
+) else darkColorScheme(
     primary = F1Red, onPrimary = Color.White,
     primaryContainer = Color(0xFF4A1A1A), onPrimaryContainer = Gray.text,
     secondary = F1Red, onSecondary = Color.White,
@@ -82,15 +103,15 @@ private val typography = base.copy(
 
 @Composable
 fun F1Theme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = scheme, typography = typography) {
+    MaterialTheme(colorScheme = scheme(), typography = typography) {
         Box(Modifier.fillMaxSize().background(Gray.bg)) {
             Box(
                 Modifier.offset(x = (-150).dp, y = (-20).dp).size(420.dp)
-                    .background(Brush.radialGradient(listOf(F1Red.copy(alpha = 0.18f), Color.Transparent)), CircleShape)
+                    .background(Brush.radialGradient(listOf(F1Red.copy(alpha = if (Appearance.light) 0.08f else 0.18f), Color.Transparent)), CircleShape)
             )
             Box(
                 Modifier.align(Alignment.CenterEnd).offset(x = 180.dp, y = 80.dp).size(400.dp)
-                    .background(Brush.radialGradient(listOf(Gray.glowBlue.copy(alpha = 0.12f), Color.Transparent)), CircleShape)
+                    .background(Brush.radialGradient(listOf(Gray.glowBlue.copy(alpha = if (Appearance.light) 0.07f else 0.12f), Color.Transparent)), CircleShape)
             )
             CompositionLocalProvider(LocalContentColor provides Gray.text) { content() }
         }

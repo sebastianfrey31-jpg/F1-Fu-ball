@@ -26,6 +26,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -160,9 +162,13 @@ fun FootballScreen() {
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
     val data = rememberFootball()
-    var view by rememberSaveable { mutableStateOf(0) }
     var refreshing by remember { mutableStateOf(false) }
     val now = rememberNow()
+    val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = nav.footballPage) { 3 }
+    // Reiter-Knöpfe, Zurück-Taste und Wischen bleiben synchron
+    LaunchedEffect(nav.footballPage) { if (pager.currentPage != nav.footballPage) pager.animateScrollToPage(nav.footballPage) }
+    LaunchedEffect(pager.currentPage) { nav.footballPage = pager.currentPage }
+    LaunchedEffect(nav.reselect) { if (nav.reselect > 0) nav.footballPage = 0 }
 
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = {
         refreshing = true
@@ -176,13 +182,15 @@ fun FootballScreen() {
             )
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
                 listOf("Bayern", "Spiele", "Tabelle").forEachIndexed { i, l ->
-                    SegmentedButton(selected = view == i, onClick = { view = i }, shape = SegmentedButtonDefaults.itemShape(i, 3), label = { Text(l) })
+                    SegmentedButton(selected = nav.footballPage == i, onClick = { nav.footballPage = i }, shape = SegmentedButtonDefaults.itemShape(i, 3), label = { Text(l) })
                 }
             }
-            when (view) {
-                0 -> BayernView(data, now)
-                1 -> GamesView(data, now)
-                else -> TableView(data)
+            androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
+                when (page) {
+                    0 -> BayernView(data, now)
+                    1 -> GamesView(data, now)
+                    else -> TableView(data)
+                }
             }
         }
     }
@@ -196,6 +204,16 @@ private fun BayernView(data: FootballData, now: Long) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = fbPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (data.matches.isEmpty()) item { EmptyCard("Spiele werden geladen … Zieh nach unten, falls nichts kommt.") }
         if (next != null) item { MatchHero(next, now) }
+        if (data.matches.isNotEmpty()) item {
+            val nav = LocalNav.current
+            AppCard(Modifier.fillMaxWidth(), onClick = { nav.schedule = true }) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.CalendarMonth, null, tint = BayernRed)
+                    Text("Ganzer Spielplan der Saison", Modifier.weight(1f).padding(start = 12.dp), fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Gray.textFaint)
+                }
+            }
+        }
         if (last.isNotEmpty()) {
             item {
                 AppCard(Modifier.fillMaxWidth()) {
@@ -265,7 +283,7 @@ fun MatchHero(m: Match, now: Long, onClick: (() -> Unit)? = null) {
     val accent = if (m.isLive) LiveRed else BayernRed
     Column(
         Modifier.fillMaxWidth().glow(accent, shape, strength = if (m.isLive) 0.6f else 0.35f)
-            .background(if (m.isLive) Color(0xFF3A1416) else Gray.card, shape)
+            .background(if (m.isLive) Gray.liveBg else Gray.card, shape)
             .clickable { onClick?.invoke() ?: run { nav.match = m.id } }.padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -350,7 +368,8 @@ fun MatchLine(m: Match, now: Long, showComp: Boolean = true) {
             }
             Box(Modifier.padding(horizontal = 8.dp).width(54.dp).background(if (m.hasScore) scoreBg else Color.Transparent, RoundedCornerShape(8.dp)).padding(vertical = 3.dp),
                 contentAlignment = Alignment.Center) {
-                Text(if (m.hasScore) m.score else Fmt.time(m.time), fontWeight = FontWeight.Bold, color = if (m.hasScore) Color.White else Gray.textMuted)
+                Text(if (m.hasScore) m.score else Fmt.time(m.time), fontWeight = FontWeight.Bold,
+                    color = if (!m.hasScore) Gray.textMuted else if (scoreBg == Gray.high) Gray.text else Color.White)
             }
             TeamLogo(m.away, 22.dp); Spacer(Modifier.width(8.dp))
             Text(m.away.short, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -518,7 +537,7 @@ fun MatchScreen(id: String) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                IconButton(onClick = { nav.match = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") }
+                IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") }
                 Text(m?.comp?.label ?: "Spiel", style = MaterialTheme.typography.headlineSmall)
             }
         }
@@ -632,8 +651,8 @@ fun BayernHomeCard(data: FootballData, now: Long) {
     val live = next.isLive
     Column(
         Modifier.fillMaxWidth().glow(if (live) LiveRed else BayernRed, shape, strength = if (live) 0.6f else 0.3f)
-            .background(if (live) Color(0xFF3A1416) else Gray.card, shape)
-            .clickable { nav.tab = Tab.FOOTBALL; nav.match = next.id }.padding(16.dp),
+            .background(if (live) Gray.liveBg else Gray.card, shape)
+            .clickable { nav.tab = Tab.FOOTBALL; nav.footballPage = 0; nav.match = next.id }.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -655,6 +674,55 @@ fun BayernHomeCard(data: FootballData, now: Long) {
         }
         data.rankOf()?.let { r ->
             Text("Bundesliga: Platz ${r.rank} · ${r.points} Punkte", style = MaterialTheme.typography.bodySmall, color = Gray.textFaint)
+        }
+    }
+}
+
+// =====================================================================
+// Spielplan der ganzen Saison
+// =====================================================================
+
+@Composable
+fun BayernScheduleScreen() {
+    val context = LocalContext.current
+    val nav = LocalNav.current
+    val now = rememberNow(60_000)
+    val list by produceState<List<Match>?>(null) { value = FootballStore.get(context).season() }
+    var comp by rememberSaveable { mutableStateOf<String?>(null) }
+    val all = list
+    val shown = all.orEmpty().filter { comp == null || it.comp.name == comp }
+    val months = shown.groupBy { Instant.ofEpochMilli(it.time).atZone(ZoneId.systemDefault()).let { z -> z.year * 100 + z.monthValue } }.toList()
+    val firstOpen = months.indexOfFirst { (_, ms) -> ms.any { !it.isOver } }.coerceAtLeast(0)
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = firstOpen + 2)
+    LaunchedEffect(all) { if (all != null && firstOpen > 0) state.scrollToItem(firstOpen + 2) }
+    val record = all.orEmpty().mapNotNull { it.resultFor(Espn.BAYERN) }
+    LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") }
+                Column {
+                    Text("Spielplan FC Bayern", style = MaterialTheme.typography.headlineSmall)
+                    if (record.isNotEmpty()) Text("${record.count { it == 'S' }} Siege · ${record.count { it == 'U' }} Remis · ${record.count { it == 'N' }} Niederlagen",
+                        style = MaterialTheme.typography.bodySmall, color = Gray.textFaint)
+                }
+            }
+        }
+        item {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = comp == null, onClick = { comp = null }, label = { Text("Alle") })
+                Comp.entries.forEach { c -> FilterChip(selected = comp == c.name, onClick = { comp = c.name }, label = { Text(c.label) }) }
+            }
+        }
+        if (all == null) item { EmptyCard("Spielplan wird geladen …") }
+        else if (shown.isEmpty()) item { EmptyCard("Keine Spiele gefunden.") }
+        items(months, key = { it.first }) { (ym, ms) ->
+            AppCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val name = java.time.YearMonth.of(ym / 100, ym % 100).format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.GERMAN))
+                    SmallCaps(name, color = if (ms.any { it.isLive || (!it.isOver && it.time - now < 7 * 86_400_000L) }) BayernRed else Gray.textFaint)
+                    ms.forEach { MatchLine(it, now, showComp = comp == null) }
+                }
+            }
         }
     }
 }

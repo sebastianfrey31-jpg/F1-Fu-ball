@@ -165,6 +165,9 @@ object Espn {
         return "$SITE/${comp.slug}/scoreboard?dates=${today.format(day)}"
     }
 
+    fun teamScheduleUrl(comp: Comp, teamId: String, fixture: Boolean) =
+        "$SITE/${comp.slug}/teams/$teamId/schedule" + if (fixture) "?fixture=true" else ""
+
     fun summaryUrl(comp: Comp, id: String) = "$SITE/${comp.slug}/summary?event=$id"
 
     fun leadersUrl(comp: Comp) = "$SITE/${comp.slug}/statistics"

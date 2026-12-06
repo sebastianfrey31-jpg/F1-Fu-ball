@@ -43,6 +43,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -130,7 +131,7 @@ fun HomeScreen() {
                 item {
                     val shape = RoundedCornerShape(20.dp)
                     Row(
-                        Modifier.fillMaxWidth().glow(LiveRed, shape, strength = 0.6f).background(Color(0xFF3A1416), shape)
+                        Modifier.fillMaxWidth().glow(LiveRed, shape, strength = 0.6f).background(Gray.liveBg, shape)
                             .clickable { nav.tab = Tab.LIVE }.padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -352,7 +353,7 @@ fun RaceScreen(seasonYear: String, round: Int) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                IconButton(onClick = { nav.race = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") }
+                IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") }
                 Column(Modifier.weight(1f)) {
                     Text(race?.name ?: "Runde $round", style = MaterialTheme.typography.headlineSmall)
                     if (race != null) Text("Runde $round · ${race.circuit}", style = MaterialTheme.typography.bodySmall, color = Gray.textFaint)
@@ -565,7 +566,7 @@ fun SettingsScreen() {
         }
         if (!notifyOk) {
             item {
-                AppCard(Modifier.fillMaxWidth(), color = Color(0xFF3A1416)) {
+                AppCard(Modifier.fillMaxWidth(), color = Gray.liveBg) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Benachrichtigungen sind aus", fontWeight = FontWeight.Bold)
                         Text("Ohne sie gibt es keine Erinnerungen und keinen Live-Ticker in der Leiste.", style = MaterialTheme.typography.bodySmall, color = Gray.textMuted)
@@ -637,6 +638,26 @@ fun SettingsScreen() {
                         }
                         Switch(checked = s.bayernLive, onCheckedChange = { v -> update { it.copy(bayernLive = v) } })
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Aufstellung melden")
+                            Text("Sobald die Bayern-Aufstellung feststeht (ca. 1 Std. vor Anpfiff)", style = MaterialTheme.typography.bodySmall, color = Gray.textFaint)
+                        }
+                        Switch(checked = s.bayernLineup, onCheckedChange = { v -> update { it.copy(bayernLineup = v) } })
+                    }
+                }
+            }
+        }
+        item { RivalSettings(s) { change -> update(change) } }
+        item {
+            AppCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Design", fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("dark" to "Dunkel", "light" to "Hell", "system" to "Wie Handy").forEach { (k, l) ->
+                            FilterChip(selected = s.theme == k, onClick = { update { it.copy(theme = k) } }, label = { Text(l) })
+                        }
+                    }
                 }
             }
         }
@@ -657,5 +678,40 @@ fun SettingsScreen() {
 fun toast(context: android.content.Context, text: String) {
     android.os.Handler(android.os.Looper.getMainLooper()).post {
         android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun RivalSettings(s: de.cuzimlion.f1.data.F1Settings, update: ((de.cuzimlion.f1.data.F1Settings) -> de.cuzimlion.f1.data.F1Settings) -> Unit) {
+    val data = rememberFootball()
+    val chosen = s.rivalIds.split(",").filter { it.isNotBlank() }.toSet()
+    val auto = de.cuzimlion.f1.live.Rivals.ids(s.copy(rivalIds = ""), data)
+    AppCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Tore der Konkurrenz", fontWeight = FontWeight.Bold)
+                    Text(if (chosen.isEmpty()) "Automatisch: die besten 3 der Tabelle (ohne Bayern)" else "${chosen.size} Verein(e) gewählt",
+                        style = MaterialTheme.typography.bodySmall, color = Gray.textFaint)
+                }
+                Switch(checked = s.rivalGoals, onCheckedChange = { v -> update { it.copy(rivalGoals = v) } })
+            }
+            if (s.rivalGoals) {
+                val teams = data.tables[de.cuzimlion.f1.data.Comp.BL].orEmpty().map { it.team }.filter { it.id != de.cuzimlion.f1.data.Espn.BAYERN }
+                if (teams.isEmpty()) Text("Tabelle wird geladen …", color = Gray.textFaint)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    teams.forEach { t ->
+                        val on = if (chosen.isEmpty()) t.id in auto else t.id in chosen
+                        FilterChip(selected = on, onClick = {
+                            val base = if (chosen.isEmpty()) auto.toSet() else chosen
+                            val next = if (t.id in base) base - t.id else base + t.id
+                            update { it.copy(rivalIds = next.joinToString(",").ifBlank { "none" }) }
+                        }, label = { Text(t.short) }, leadingIcon = { TeamLogo(t, 18.dp) })
+                    }
+                }
+                if (chosen.isNotEmpty()) TextButton(onClick = { update { it.copy(rivalIds = "") } }) { Text("Zurück auf automatisch") }
+            }
+        }
     }
 }

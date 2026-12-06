@@ -176,6 +176,8 @@ class ScreenshotTest {
 
         // Fußball
         clickDesc("Fußball"); waitFor("Letzte Spiele", 10_000); shot("a1-fussball-bayern")
+        clickText("Ganzer Spielplan der Saison"); waitFor("Siege", 15_000); shot("a0-spielplan")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle()
         clickText("Spiele"); shot("a2-fussball-spiele")
         clickText("Tabelle"); waitFor("Pkt", 5_000); shot("a3-fussball-tabelle")
         clickText("CL"); shot("a4-fussball-cl")
@@ -194,6 +196,14 @@ class ScreenshotTest {
 
         clickDesc("Start")
         clickDesc("Einstellungen"); shot("8-einstellungen")
+        rule.onRoot().performTouchInput { swipeUp() }; rule.waitForIdle(); shot("8b-einstellungen-unten")
+        rule.onRoot().performTouchInput { swipeUp() }; rule.waitForIdle()
+        clickText("Hell"); shot("8c-hell")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle()
+        shot("8d-start-hell")
+        clickDesc("Fußball"); waitFor("Letzte Spiele", 5_000); shot("8e-fussball-hell")
+        store.updateSettings { it.copy(theme = "dark") }; rule.waitForIdle()
+        clickDesc("Start")
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()
 

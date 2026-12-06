@@ -137,6 +137,26 @@ class FootballStore private constructor(private val context: Context) {
         else runCatching { Espn.parseScorers(f.readText()) }.getOrNull().orEmpty()
     }
 
+    /**
+     * Alle Bayern-Spiele der Saison (Ergebnisse + kommende) über den Team-Spielplan von ESPN.
+     * Wird alle 6 Stunden neu geladen; laufende/aktuelle Spiele kommen aus dem normalen Bestand.
+     */
+    suspend fun season(force: Boolean = false): List<Match> = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val all = Comp.entries.flatMap { c ->
+            listOf(false, true).flatMap { fixture ->
+                val f = file("season_${c.name}_${if (fixture) "next" else "past"}")
+                val fresh = f.exists() && now - f.lastModified() < 6 * 3_600_000L
+                val txt = if (!force && fresh) f.readText() else runCatching { Net.get(Espn.teamScheduleUrl(c, Espn.BAYERN, fixture)) }.getOrNull()
+                    ?.also { runCatching { f.writeText(it) } } ?: (if (f.exists()) f.readText() else null)
+                txt?.let { runCatching { Espn.parseScoreboard(it, c) }.getOrNull() }.orEmpty()
+            }
+        }
+        val current = _data.value.matches.associateBy { it.id }
+        sort((all.map { current[it.id] ?: it } + _data.value.team().filter { m -> all.none { it.id == m.id } })
+            .filter { it.involves(Espn.BAYERN) && !it.isCancelled })
+    }
+
     /** Nur für Tests: Daten direkt setzen. */
     fun setForTest(d: FootballData) { _data.value = d }
 

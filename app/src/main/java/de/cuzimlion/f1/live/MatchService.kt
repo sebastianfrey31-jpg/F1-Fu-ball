@@ -17,6 +17,9 @@ import de.cuzimlion.f1.R
 import de.cuzimlion.f1.data.Espn
 import de.cuzimlion.f1.data.FootballStore
 import de.cuzimlion.f1.data.Match
+import de.cuzimlion.f1.data.Lineup
+import de.cuzimlion.f1.data.F1Store
+import de.cuzimlion.f1.data.FootballData
 import de.cuzimlion.f1.widget.BayernWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,7 +45,7 @@ class MatchService : Service() {
         val data = FootballStore.get(this).data.value
         val ok = runCatching {
             ServiceCompat.startForeground(
-                this, NOTIF_ID, ongoing(data.liveFor() ?: data.nextFor()),
+                this, NOTIF_ID, ongoing(pick(this, System.currentTimeMillis()).firstOrNull() ?: data.nextFor()),
                 if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0,
             )
         }.isSuccess
@@ -56,27 +59,80 @@ class MatchService : Service() {
 
     private suspend fun follow() {
         val store = FootballStore.get(this)
+        val prefs = getSharedPreferences("match_service", MODE_PRIVATE)
         val started = System.currentTimeMillis()
-        var lastGoals = -1
-        var matchId: String? = null
-        var followed = false
+        val goals = HashMap<String, Int>()
+        val followed = HashSet<String>()
+        val finished = HashSet<String>()
         while (true) {
             store.refresh(force = true, quick = true)
             val now = System.currentTimeMillis()
-            val d = store.data.value
-            val m = pick(d.team(), now) ?: break
-            if (m.id != matchId) { matchId = m.id; lastGoals = -1; followed = false }
-            if (!m.isOver) followed = true
-            val goals = (m.homeScore ?: 0) + (m.awayScore ?: 0)
-            if (m.hasScore && lastGoals >= 0 && goals > lastGoals) goalAlert(m)
-            if (m.hasScore) lastGoals = goals else if (m.state == "pre") lastGoals = 0
-            if (Channels.canNotify(this)) runCatching { NotificationManagerCompat.from(this).notify(NOTIF_ID, ongoing(m)) }
+            val st = F1Store.get(this).settings.value
+            val active = pick(this, now).filter { it.id !in finished }
+            if (active.isEmpty()) break
+            val bayern = active.firstOrNull { it.involves(Espn.BAYERN) }
+
+            // Aufstellung
+            if (bayern != null && bayern.state == "pre" && st.bayernLineup && prefs.getString("lineup", "") != bayern.id &&
+                bayern.time - now < 75 * 60_000L) {
+                val lu = store.details(bayern, force = true)?.lineups?.firstOrNull { it.teamId == Espn.BAYERN }
+                if (lu != null && lu.starters.size >= 11) {
+                    lineupAlert(bayern, lu)
+                    prefs.edit().putString("lineup", bayern.id).apply()
+                }
+            }
+
+            // Tore
+            for (m in active) {
+                val total = (m.homeScore ?: 0) + (m.awayScore ?: 0)
+                val prev = goals[m.id]
+                val isBayern = m.involves(Espn.BAYERN)
+                if (m.hasScore && prev != null && total > prev) {
+                    if (isBayern && st.bayernLive) goalAlert(m) else if (!isBayern && st.rivalGoals) rivalGoalAlert(m)
+                }
+                if (m.hasScore) goals[m.id] = total else if (m.state == "pre") goals[m.id] = 0
+                if (!m.isOver) followed += m.id
+                if (m.isOver) {
+                    if (isBayern && st.bayernLive && m.id in followed) finalAlert(m)
+                    finished += m.id
+                }
+            }
+            if (Channels.canNotify(this)) runCatching { NotificationManagerCompat.from(this).notify(NOTIF_ID, ongoing(bayern ?: active.first(), active)) }
             runCatching { BayernWidget.updateNow(this) }
-            if (m.isOver) { if (followed) finalAlert(m); break }
-            if (now - started > 4 * 3_600_000L) break
-            delay(if (m.isLive) 40_000L else 60_000L)
+            if (active.all { it.isOver }) break
+            if (now - started > 5 * 3_600_000L) break
+            delay(if (active.any { it.isLive }) 40_000L else 60_000L)
         }
         finish()
+    }
+
+    private fun lineupAlert(m: Match, lu: Lineup) {
+        if (!Channels.canNotify(this)) return
+        val text = lu.starters.joinToString(", ") { it.name }
+        val n = NotificationCompat.Builder(this, Channels.GOALS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Aufstellung: ${m.home.short} – ${m.away.short}" + if (lu.formation.isNotBlank()) " (${lu.formation})" else "")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(open(m, 14))
+            .setAutoCancel(true)
+            .setColor(0xFFDC052D.toInt())
+            .build()
+        runCatching { NotificationManagerCompat.from(this).notify(LINEUP_ID, n) }
+    }
+
+    private fun rivalGoalAlert(m: Match) {
+        if (!Channels.canNotify(this)) return
+        val last = m.events.lastOrNull { it.kind != "red" }
+        val n = NotificationCompat.Builder(this, Channels.GOALS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Tor: ${m.home.short} ${m.score} ${m.away.short}")
+            .setContentText(listOfNotNull(last?.minute, last?.player?.takeIf { it.isNotBlank() }, m.comp.label).joinToString(" · "))
+            .setContentIntent(open(m, 15))
+            .setAutoCancel(true)
+            .setGroup("rivals")
+            .build()
+        runCatching { NotificationManagerCompat.from(this).notify(m.id.hashCode(), n) }
     }
 
     private fun open(m: Match?, req: Int) = PendingIntent.getActivity(
@@ -86,12 +142,12 @@ class MatchService : Service() {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    private fun ongoing(m: Match?): Notification {
+    private fun ongoing(m: Match?, all: List<Match> = listOfNotNull(m)): Notification {
         val stop = PendingIntent.getService(
             this, 12, Intent(this, MatchService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val title = m?.let { "${it.home.short} ${it.score} ${it.away.short}" } ?: "FC Bayern live"
+        val title = m?.let { "${it.home.short} ${it.score} ${it.away.short}" } ?: "Fußball live"
         val text = when {
             m == null -> "Verbinde …"
             m.isLive -> "${m.liveLabel} · ${m.comp.label}"
@@ -102,11 +158,15 @@ class MatchService : Service() {
             val team = if (e.teamId == m.home.id) m.home.abbr else m.away.abbr
             "${e.minute}  $team  ${e.player}${if (e.kind == "red") " (Rot)" else if (e.kind == "own") " (ET)" else ""}"
         }.orEmpty()
+        val others = all.filter { it.id != m?.id && !it.isOver }.joinToString("\n") {
+            "${it.home.abbr} ${it.score} ${it.away.abbr}  " + if (it.isLive) it.liveLabel else de.cuzimlion.f1.ui.Fmt.time(it.time)
+        }
+        val big = listOf(text, goals, others).filter { it.isNotBlank() }.joinToString("\n")
         return NotificationCompat.Builder(this, Channels.MATCH)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(if (goals.isBlank()) text else "$text\n$goals"))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(big))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -169,15 +229,46 @@ class MatchService : Service() {
         private val _running = MutableStateFlow(false)
         val running: StateFlow<Boolean> = _running.asStateFlow()
 
-        /** Welches Spiel gerade verfolgt wird: läuft, beginnt in < 30 Min. oder ist vor < 15 Min. zu Ende gegangen. */
-        fun pick(games: List<Match>, now: Long): Match? =
+        const val LINEUP_ID = 45
+
+        /** Welches Bayern-Spiel gerade dran ist: läuft, beginnt bald ([before]) oder ist vor < 2:45 Std. angepfiffen worden. */
+        fun pick(games: List<Match>, now: Long, before: Long = 30 * 60_000L): Match? =
             games.firstOrNull { it.isLive }
-                ?: games.firstOrNull { !it.isOver && it.time - now in -3 * 3_600_000L..30 * 60_000L }
+                ?: games.firstOrNull { !it.isOver && it.time - now in -3 * 3_600_000L..before }
                 ?: games.lastOrNull { it.isOver && now - it.time in 0..(2 * 3_600_000L + 45 * 60_000L) }
+
+        /** Alle Spiele, die der Dienst gerade verfolgen soll (je nach Einstellungen). */
+        fun pick(context: Context, now: Long): List<Match> {
+            val st = F1Store.get(context).settings.value
+            val data = FootballStore.get(context).data.value
+            val out = ArrayList<Match>()
+            val lineupPending = st.bayernLineup && context.getSharedPreferences("match_service", Context.MODE_PRIVATE).getString("lineup", "") != data.nextFor(now = now)?.id
+            if (st.bayernLive || lineupPending) {
+                pick(data.team(), now, if (lineupPending) 80 * 60_000L else 30 * 60_000L)
+                    ?.takeIf { st.bayernLive || it.state == "pre" }?.let { out += it }
+            }
+            if (st.rivalGoals) {
+                val rivals = Rivals.ids(st, data)
+                out += data.matches.filter { m ->
+                    !m.involves(Espn.BAYERN) && rivals.any { m.involves(it) } && !m.isCancelled &&
+                        (m.isLive || (!m.isOver && m.time - now in -3 * 3_600_000L..5 * 60_000L))
+                }
+            }
+            return out
+        }
 
         fun start(context: Context) {
             if (_running.value) return
             runCatching { ContextCompat.startForegroundService(context, Intent(context, MatchService::class.java)) }
         }
+    }
+}
+
+/** Konkurrenten für Tor-Meldungen: gewählte Vereine oder automatisch die Top 3 (ohne Bayern). */
+object Rivals {
+    fun ids(st: de.cuzimlion.f1.data.F1Settings, data: FootballData): Set<String> {
+        val chosen = st.rivalIds.split(",").map { it.trim() }.filter { it.isNotBlank() }
+        if (chosen.isNotEmpty()) return chosen.filter { it != "none" }.toSet()
+        return data.tables[de.cuzimlion.f1.data.Comp.BL].orEmpty().map { it.team.id }.filter { it != Espn.BAYERN }.take(3).toSet()
     }
 }

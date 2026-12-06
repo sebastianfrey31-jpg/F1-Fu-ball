@@ -28,6 +28,14 @@ data class F1Settings(
     val bayernRemind: Boolean = true,
     /** Bayern-Spiele: Live-Ergebnis in Benachrichtigung und Widget, Tor-Meldungen. */
     val bayernLive: Boolean = true,
+    /** Meldung, sobald die Bayern-Aufstellung feststeht. */
+    val bayernLineup: Boolean = true,
+    /** Tor-Meldungen für Konkurrenten. */
+    val rivalGoals: Boolean = true,
+    /** Gewählte Konkurrenten (ESPN-IDs, Komma); leer = automatisch die Top 3 der Tabelle. */
+    val rivalIds: String = "",
+    /** Design: system, dark, light */
+    val theme: String = "dark",
 )
 
 object Net {
@@ -72,6 +80,10 @@ class F1Store private constructor(context: Context) {
         notificationAsked = prefs.getBoolean("notificationAsked", false),
         bayernRemind = prefs.getBoolean("bayernRemind", true),
         bayernLive = prefs.getBoolean("bayernLive", true),
+        bayernLineup = prefs.getBoolean("bayernLineup", true),
+        rivalGoals = prefs.getBoolean("rivalGoals", true),
+        rivalIds = prefs.getString("rivalIds", "") ?: "",
+        theme = prefs.getString("theme", "dark") ?: "dark",
     )
 
     fun updateSettings(change: (F1Settings) -> F1Settings) {
@@ -83,6 +95,10 @@ class F1Store private constructor(context: Context) {
             .putBoolean("notificationAsked", s.notificationAsked)
             .putBoolean("bayernRemind", s.bayernRemind)
             .putBoolean("bayernLive", s.bayernLive)
+            .putBoolean("bayernLineup", s.bayernLineup)
+            .putBoolean("rivalGoals", s.rivalGoals)
+            .putString("rivalIds", s.rivalIds)
+            .putString("theme", s.theme)
             .apply()
         _settings.value = s
     }
