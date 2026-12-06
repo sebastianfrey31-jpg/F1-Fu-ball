@@ -157,6 +157,25 @@ class FootballStore private constructor(private val context: Context) {
             .filter { it.involves(Espn.BAYERN) && !it.isCancelled })
     }
 
+    /**
+     * Ausfälle für Bayerns nächstes Spiel [next]: Sperren aus den Karten aller beendeten Saisonspiele
+     * (Spielseiten werden einmal geladen und dauerhaft gespeichert), dazu Verletzungs-Meldungen von kicker.
+     */
+    suspend fun availability(next: Match, news: List<NewsItem>): Availability = withContext(Dispatchers.IO) {
+        val past = season().filter { it.isOver && it.hasScore && it.time < next.time }
+        val history = coroutineScope {
+            past.map { m ->
+                async {
+                    val f = file("sum_${m.id}")
+                    val txt = if (f.exists()) f.readText() else runCatching { Net.get(Espn.summaryUrl(m.comp, m.id)) }.getOrNull()?.also { runCatching { f.writeText(it) } }
+                    txt?.let { m to runCatching { Absences.parseCards(it, Espn.BAYERN) }.getOrDefault(emptyList()) }
+                }
+            }.mapNotNull { it.await() }
+        }.sortedBy { it.first.time }
+        val (sus, risk) = Absences.compute(next, history)
+        Availability(sus, risk, Absences.injuryNews(news), history.size)
+    }
+
     /** Nur für Tests: Daten direkt setzen. */
     fun setForTest(d: FootballData) { _data.value = d }
 

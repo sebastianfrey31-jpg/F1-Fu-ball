@@ -638,6 +638,14 @@ fun SettingsScreen() {
                         }
                         Switch(checked = s.bayernLive, onCheckedChange = { v -> update { it.copy(bayernLive = v) } })
                     }
+                    if (s.bayernLive || s.rivalGoals) Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Spielstand oben in der Leiste")
+                            Text(if (s.liveBar) "Spielstand bleibt während des Spiels sichtbar" else "Aus: Ticker läuft unauffällig im Hintergrund, Tore kommen trotzdem als Meldung",
+                                style = MaterialTheme.typography.bodySmall, color = Gray.textFaint)
+                        }
+                        Switch(checked = s.liveBar, onCheckedChange = { v -> update { it.copy(liveBar = v) } })
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Aufstellung melden")

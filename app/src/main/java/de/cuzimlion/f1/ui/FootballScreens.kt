@@ -246,6 +246,7 @@ private fun BayernView(data: FootballData, now: Long) {
                 }
             }
         }
+        if (next != null && next.state == "pre") item { AvailabilityCard(next) }
         if (last.isNotEmpty()) {
             item {
                 AppCard(Modifier.fillMaxWidth()) {
@@ -589,6 +590,7 @@ fun MatchScreen(id: String) {
         val pred = if (m.state == "pre" && on) Predictor.predict(m, data, details?.odds) else null
         item { MatchHero(m, now, onClick = {}, prediction = pred) }
         if (on) item { PredictionCard(m, pred) }
+        if (m.state == "pre" && m.involves(Espn.BAYERN)) item { AvailabilityCard(m) }
         item {
             AppCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -681,6 +683,55 @@ private fun PredictionCard(m: Match, pred: Prediction?) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** Gesperrte, gelb-gefährdete Spieler und Verletzungs-Meldungen vor einem Bayern-Spiel. */
+@Composable
+fun AvailabilityCard(next: Match) {
+    val context = LocalContext.current
+    val news by remember { de.cuzimlion.f1.data.F1Store.get(context) }.news.collectAsState()
+    LaunchedEffect(Unit) { de.cuzimlion.f1.data.F1Store.get(context).refreshNews() }
+    val av by produceState<de.cuzimlion.f1.data.Availability?>(null, next.id, news.size) {
+        value = runCatching { FootballStore.get(context).availability(next, news) }.getOrNull()
+    }
+    AppCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SmallCaps("Ausfälle & Sperren", Modifier.weight(1f))
+                CompBadge(next.comp)
+            }
+            val a = av
+            if (a == null) { Text("Wird geprüft …", color = Gray.textFaint, style = MaterialTheme.typography.bodySmall); return@Column }
+            if (a.suspended.isEmpty()) Text("Keine Sperren", color = WinGreen, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+            a.suspended.forEach { x ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(10.dp, 14.dp).background(Color(0xFFF23F43), RoundedCornerShape(2.dp)))
+                    Text(x.player, Modifier.padding(start = 10.dp).weight(1f), fontWeight = FontWeight.Bold)
+                    Text("gesperrt", color = Color(0xFFF23F43), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                }
+                Text(x.reason, Modifier.padding(start = 20.dp), color = Gray.textFaint, style = MaterialTheme.typography.labelSmall)
+            }
+            a.atRisk.forEach { x ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(10.dp, 14.dp).background(Gray.gold, RoundedCornerShape(2.dp)))
+                    Text(x.player, Modifier.padding(start = 10.dp).weight(1f))
+                    Text(x.reason, color = Gray.textFaint, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            if (a.injuryNews.isNotEmpty()) {
+                Text("Verletzungs-Meldungen (kicker)", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, color = Gray.textMuted, fontWeight = FontWeight.Bold)
+                a.injuryNews.forEach { n ->
+                    Column(Modifier.fillMaxWidth().clickable {
+                        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(n.link)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    }.padding(vertical = 2.dp)) {
+                        Text(n.title, style = MaterialTheme.typography.bodySmall, color = Gray.textSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(Fmt.ago(n.publishedAt), style = MaterialTheme.typography.labelSmall, color = Gray.textFaint)
+                    }
+                }
+            } else Text("Keine aktuellen Verletzungs-Meldungen bei kicker", color = Gray.textFaint, style = MaterialTheme.typography.labelSmall)
+            Text("Sperren aus den Karten von ${a.checkedGames} Saisonspielen berechnet", color = Gray.textFaint, style = MaterialTheme.typography.labelSmall)
         }
     }
 }

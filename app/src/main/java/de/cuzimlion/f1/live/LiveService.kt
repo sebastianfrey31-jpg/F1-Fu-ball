@@ -38,6 +38,7 @@ object Channels {
     const val LIVE = "live"
     const val REMIND = "remind"
     const val MATCH = "match"
+    const val MATCH_QUIET = "match_quiet"
     const val GOALS = "goals"
 
     fun create(context: Context) {
@@ -52,6 +53,10 @@ object Channels {
         })
         nm.createNotificationChannel(NotificationChannel(MATCH, "Bayern live", NotificationManager.IMPORTANCE_LOW).apply {
             description = "Spielstand während eines Bayern-Spiels"
+            setShowBadge(false)
+        })
+        nm.createNotificationChannel(NotificationChannel(MATCH_QUIET, "Live-Ticker im Hintergrund", NotificationManager.IMPORTANCE_MIN).apply {
+            description = "Unauffälliger Hinweis, dass Spiele verfolgt werden (ohne Symbol oben)"
             setShowBadge(false)
         })
         nm.createNotificationChannel(NotificationChannel(GOALS, "Tore & Endstand", NotificationManager.IMPORTANCE_HIGH).apply {

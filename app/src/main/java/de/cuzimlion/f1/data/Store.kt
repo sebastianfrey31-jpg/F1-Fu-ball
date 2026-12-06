@@ -38,6 +38,8 @@ data class F1Settings(
     val theme: String = "dark",
     /** Prognosen für Spiele anzeigen. */
     val predictions: Boolean = true,
+    /** Spielstand dauerhaft in der Benachrichtigungsleiste (sonst unauffällig im Hintergrund). */
+    val liveBar: Boolean = false,
 )
 
 object Net {
@@ -87,6 +89,7 @@ class F1Store private constructor(context: Context) {
         rivalIds = prefs.getString("rivalIds", "") ?: "",
         theme = prefs.getString("theme", "dark") ?: "dark",
         predictions = prefs.getBoolean("predictions", true),
+        liveBar = prefs.getBoolean("liveBar", false),
     )
 
     fun updateSettings(change: (F1Settings) -> F1Settings) {
@@ -103,6 +106,7 @@ class F1Store private constructor(context: Context) {
             .putString("rivalIds", s.rivalIds)
             .putString("theme", s.theme)
             .putBoolean("predictions", s.predictions)
+            .putBoolean("liveBar", s.liveBar)
             .apply()
         _settings.value = s
     }

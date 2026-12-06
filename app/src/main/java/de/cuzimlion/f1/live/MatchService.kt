@@ -39,9 +39,28 @@ class MatchService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /** Leiste unauffällig (keine Spielstand-Anzeige) – Ticker und Tor-Meldungen laufen trotzdem. */
+    private var quiet = true
+    /** Vom Nutzer weggewischt: bis zum Ende nicht wieder anzeigen. */
+    private var dismissed = false
+    private var lastShown: Match? = null
+    private var lastAll: List<Match> = emptyList()
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) { finish(); return START_NOT_STICKY }
+        when (intent?.action) {
+            ACTION_STOP -> { finish(); return START_NOT_STICKY }
+            ACTION_HIDE, ACTION_SHOW, ACTION_DISMISSED -> {
+                if (job == null) { stopSelf(); return START_NOT_STICKY }
+                when (intent.action) {
+                    ACTION_HIDE -> { quiet = true; dismissed = false; repost() }
+                    ACTION_SHOW -> { quiet = false; dismissed = false; repost() }
+                    else -> dismissed = true
+                }
+                return START_STICKY
+            }
+        }
         Channels.create(this)
+        if (job == null) quiet = !F1Store.get(this).settings.value.liveBar
         val data = FootballStore.get(this).data.value
         val ok = runCatching {
             ServiceCompat.startForeground(
@@ -97,7 +116,9 @@ class MatchService : Service() {
                     finished += m.id
                 }
             }
-            if (Channels.canNotify(this)) runCatching { NotificationManagerCompat.from(this).notify(NOTIF_ID, ongoing(bayern ?: active.first(), active)) }
+            lastShown = bayern ?: active.first(); lastAll = active
+            // Unauffälliger Modus: Leiste nur einmal setzen, nicht bei jedem Abruf neu
+            if (!quiet && !dismissed) repost()
             runCatching { BayernWidget.updateNow(this) }
             if (active.all { it.isOver }) break
             if (now - started > 5 * 3_600_000L) break
@@ -142,11 +163,33 @@ class MatchService : Service() {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
+    private fun repost() {
+        if (Channels.canNotify(this)) runCatching { NotificationManagerCompat.from(this).notify(NOTIF_ID, ongoing(lastShown, lastAll)) }
+    }
+
+    private fun action(a: String, req: Int) = PendingIntent.getService(
+        this, req, Intent(this, MatchService::class.java).setAction(a),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
     private fun ongoing(m: Match?, all: List<Match> = listOfNotNull(m)): Notification {
-        val stop = PendingIntent.getService(
-            this, 12, Intent(this, MatchService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        val stop = action(ACTION_STOP, 12)
+        if (quiet) {
+            val names = all.joinToString(", ") { "${it.home.abbr}–${it.away.abbr}" }.ifBlank { "FC Bayern" }
+            return NotificationCompat.Builder(this, Channels.MATCH_QUIET)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("Live-Ticker läuft im Hintergrund")
+                .setContentText("$names · Tore kommen als Meldung")
+                .setOngoing(false)
+                .setSilent(true)
+                .setPriority(NotificationCompat.PRIORITY_MIN)
+                .setContentIntent(open(m, 10))
+                .setDeleteIntent(action(ACTION_DISMISSED, 18))
+                .addAction(0, "Spielstand zeigen", action(ACTION_SHOW, 16))
+                .addAction(0, "Ticker beenden", stop)
+                .setColor(0xFFDC052D.toInt())
+                .build()
+        }
         val title = m?.let { "${it.home.short} ${it.score} ${it.away.short}" } ?: "Fußball live"
         val text = when {
             m == null -> "Verbinde …"
@@ -167,11 +210,13 @@ class MatchService : Service() {
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(big))
-            .setOngoing(true)
+            .setOngoing(false)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setContentIntent(open(m, 10))
-            .addAction(0, "Beenden", stop)
+            .setDeleteIntent(action(ACTION_DISMISSED, 18))
+            .addAction(0, "Ausblenden", action(ACTION_HIDE, 17))
+            .addAction(0, "Ticker beenden", stop)
             .setColor(0xFFDC052D.toInt())
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .build()
@@ -226,6 +271,9 @@ class MatchService : Service() {
         const val FINAL_ID = 44
         const val GOAL_ID_BASE = 500
         const val ACTION_STOP = "de.cuzimlion.f1.STOP_MATCH"
+        const val ACTION_HIDE = "de.cuzimlion.f1.HIDE_MATCH"
+        const val ACTION_SHOW = "de.cuzimlion.f1.SHOW_MATCH"
+        const val ACTION_DISMISSED = "de.cuzimlion.f1.DISMISSED_MATCH"
         private val _running = MutableStateFlow(false)
         val running: StateFlow<Boolean> = _running.asStateFlow()
 

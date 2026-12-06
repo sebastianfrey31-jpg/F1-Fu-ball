@@ -231,4 +231,35 @@ class LogicTest {
         val withOdds = de.cuzimlion.f1.data.Predictor.predict(game, data, odds)
         assertTrue(withOdds.withOdds)
     }
+
+    @Test
+    fun suspensionsFromCards() {
+        val A = de.cuzimlion.f1.data.Absences
+        val ms = Espn.parseScoreboard(FootballSamples.scoreboard, Comp.BL)
+        val g = ms[0]
+        fun game(i: Long) = g.copy(id = "g$i", time = g.time + i * 86_400_000L)
+        // Kimmich: 5 Gelbe → gesperrt; Musiala: 4 Gelbe → gefährdet; Tah: Rot im letzten Spiel
+        val hist = (1..5L).map { i ->
+            val cards = buildList {
+                add(de.cuzimlion.f1.data.Cards("Joshua Kimmich", 1, 0))
+                if (i <= 4) add(de.cuzimlion.f1.data.Cards("Jamal Musiala", 1, 0))
+                if (i == 5L) add(de.cuzimlion.f1.data.Cards("Jonathan Tah", 0, 1))
+            }
+            game(i) to cards
+        }
+        val (sus, risk) = A.compute(ms[2], hist)
+        assertEquals(setOf("Joshua Kimmich", "Jonathan Tah"), sus.map { it.player }.toSet())
+        assertEquals(listOf("Jamal Musiala"), risk.map { it.player })
+        assertTrue(A.banAfter(Comp.CL, 3))
+        assertFalse(A.banAfter(Comp.CL, 4))
+
+        val summary = """{"rosters":[{"team":{"id":"132"},"roster":[
+            {"athlete":{"displayName":"Joshua Kimmich"},"stats":[{"name":"yellowCards","value":1},{"name":"redCards","value":0}]},
+            {"athlete":{"displayName":"Harry Kane"},"stats":[{"name":"yellowCards","value":0}]}]}],
+          "keyEvents":[{"type":{"text":"Red Card"},"team":{"id":"132"},"participants":[{"athlete":{"displayName":"Jonathan Tah"}}]}]}"""
+        val cards = A.parseCards(summary, "132").associateBy { it.player }
+        assertEquals(1, cards["Joshua Kimmich"]?.yellow)
+        assertEquals(1, cards["Jonathan Tah"]?.red)
+        assertNull(cards["Harry Kane"])
+    }
 }
