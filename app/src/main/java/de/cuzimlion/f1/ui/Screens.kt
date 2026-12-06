@@ -607,6 +607,14 @@ fun SettingsScreen() {
                         }
                         Switch(checked = s.autoLive, onCheckedChange = { v -> update { it.copy(autoLive = v) } })
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("F1-Live oben in der Leiste")
+                            Text(if (s.f1LiveBar) "Positionen bleiben in der Benachrichtigung sichtbar" else "Aus: keine Live-Benachrichtigung, Widget und App bleiben trotzdem live",
+                                style = MaterialTheme.typography.bodySmall, color = Gray.textFaint)
+                        }
+                        Switch(checked = s.f1LiveBar, onCheckedChange = { v -> update { it.copy(f1LiveBar = v) } })
+                    }
                     if (!exactOk) {
                         Text("Für pünktliche Erinnerungen braucht die App „Wecker & Erinnerungen“.", style = MaterialTheme.typography.bodySmall, color = Gray.gold)
                         OutlinedButton(onClick = {

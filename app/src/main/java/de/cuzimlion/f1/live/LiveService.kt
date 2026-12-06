@@ -55,8 +55,8 @@ object Channels {
             description = "Spielstand während eines Bayern-Spiels"
             setShowBadge(false)
         })
-        nm.createNotificationChannel(NotificationChannel(MATCH_QUIET, "Live-Ticker im Hintergrund", NotificationManager.IMPORTANCE_MIN).apply {
-            description = "Unauffälliger Hinweis, dass Spiele verfolgt werden (ohne Symbol oben)"
+        nm.createNotificationChannel(NotificationChannel(MATCH_QUIET, "Live im Hintergrund", NotificationManager.IMPORTANCE_MIN).apply {
+            description = "Unauffälliger Hinweis, dass F1 oder Fußball live verfolgt wird (ohne Symbol oben)"
             setShowBadge(false)
         })
         nm.createNotificationChannel(NotificationChannel(GOALS, "Tore & Endstand", NotificationManager.IMPORTANCE_HIGH).apply {
@@ -76,12 +76,25 @@ class LiveService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /** Unauffällig: kein Live-Stand in der Leiste – Widget und App laufen trotzdem live weiter. */
+    private var quiet = true
+    private var dismissed = false
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopLive()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_STOP -> { stopLive(); return START_NOT_STICKY }
+            ACTION_HIDE, ACTION_SHOW, ACTION_DISMISSED -> {
+                if (watcher == null) { stopSelf(); return START_NOT_STICKY }
+                when (intent.action) {
+                    ACTION_HIDE -> { quiet = true; dismissed = false; repost() }
+                    ACTION_SHOW -> { quiet = false; dismissed = false; repost() }
+                    else -> dismissed = true
+                }
+                return START_STICKY
+            }
         }
         Channels.create(this)
+        if (watcher == null) quiet = !de.cuzimlion.f1.data.F1Store.get(this).settings.value.f1LiveBar
         val n = notification(LiveHub.view.value)
         val ok = runCatching {
             ServiceCompat.startForeground(
@@ -104,7 +117,8 @@ class LiveService : Service() {
         var finishedSince = 0L
         LiveHub.view.collect { v ->
             val now = System.currentTimeMillis()
-            if (Channels.canNotify(this)) {
+            // Unauffälliger Modus oder weggewischt: Leiste nicht anfassen, Widget läuft weiter
+            if (!quiet && !dismissed && Channels.canNotify(this)) {
                 runCatching { NotificationManagerCompat.from(this).notify(NOTIF_ID, notification(v)) }
             }
             if (now - lastWidget > 5_000) {
@@ -134,15 +148,36 @@ class LiveService : Service() {
         super.onDestroy()
     }
 
+    private fun repost() {
+        if (Channels.canNotify(this)) runCatching { NotificationManagerCompat.from(this).notify(NOTIF_ID, notification(LiveHub.view.value)) }
+    }
+
+    private fun action(a: String, req: Int) = PendingIntent.getService(
+        this, req, Intent(this, LiveService::class.java).setAction(a),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
     private fun notification(v: LiveView?): android.app.Notification {
         val open = PendingIntent.getActivity(
             this, 1, Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, "live"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val stop = PendingIntent.getService(
-            this, 2, Intent(this, LiveService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        val stop = action(ACTION_STOP, 2)
+        if (quiet) {
+            return NotificationCompat.Builder(this, Channels.MATCH_QUIET)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("F1 live läuft im Hintergrund")
+                .setContentText("Widget und App bleiben live")
+                .setOngoing(false)
+                .setSilent(true)
+                .setPriority(NotificationCompat.PRIORITY_MIN)
+                .setContentIntent(open)
+                .setDeleteIntent(action(ACTION_DISMISSED, 5))
+                .addAction(0, "Live-Stand zeigen", action(ACTION_SHOW, 3))
+                .addAction(0, "Beenden", stop)
+                .setColor(0xFFE10600.toInt())
+                .build()
+        }
         val title = if (v == null || v.drivers.isEmpty()) "F1 Live – verbinde …"
         else listOf(v.meeting, v.session).filter { it.isNotBlank() }.joinToString(" · ")
         val line = v?.let { tickerLine(it) }.orEmpty()
@@ -154,10 +189,12 @@ class LiveService : Service() {
             .setContentText(listOf(sub, line).filter { it.isNotBlank() }.joinToString(" – "))
             .setSubText(sub.ifBlank { null })
             .setStyle(NotificationCompat.BigTextStyle().bigText(if (big.isBlank()) line else big))
-            .setOngoing(true)
+            .setOngoing(false)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setContentIntent(open)
+            .setDeleteIntent(action(ACTION_DISMISSED, 5))
+            .addAction(0, "Ausblenden", action(ACTION_HIDE, 4))
             .addAction(0, "Beenden", stop)
             .setColor(0xFFE10600.toInt())
             .setCategory(NotificationCompat.CATEGORY_STATUS)
@@ -167,6 +204,9 @@ class LiveService : Service() {
     companion object {
         const val NOTIF_ID = 42
         const val ACTION_STOP = "de.cuzimlion.f1.STOP_LIVE"
+        const val ACTION_HIDE = "de.cuzimlion.f1.HIDE_LIVE"
+        const val ACTION_SHOW = "de.cuzimlion.f1.SHOW_LIVE"
+        const val ACTION_DISMISSED = "de.cuzimlion.f1.DISMISSED_LIVE"
         private val _running = MutableStateFlow(false)
         val running: StateFlow<Boolean> = _running.asStateFlow()
 

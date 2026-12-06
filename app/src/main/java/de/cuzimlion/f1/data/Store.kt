@@ -40,6 +40,8 @@ data class F1Settings(
     val predictions: Boolean = true,
     /** Spielstand dauerhaft in der Benachrichtigungsleiste (sonst unauffällig im Hintergrund). */
     val liveBar: Boolean = false,
+    /** F1-Live-Stand dauerhaft in der Benachrichtigungsleiste (sonst unauffällig, Widget läuft trotzdem). */
+    val f1LiveBar: Boolean = false,
 )
 
 object Net {
@@ -90,6 +92,7 @@ class F1Store private constructor(context: Context) {
         theme = prefs.getString("theme", "dark") ?: "dark",
         predictions = prefs.getBoolean("predictions", true),
         liveBar = prefs.getBoolean("liveBar", false),
+        f1LiveBar = prefs.getBoolean("f1LiveBar", false),
     )
 
     fun updateSettings(change: (F1Settings) -> F1Settings) {
@@ -107,6 +110,7 @@ class F1Store private constructor(context: Context) {
             .putString("theme", s.theme)
             .putBoolean("predictions", s.predictions)
             .putBoolean("liveBar", s.liveBar)
+            .putBoolean("f1LiveBar", s.f1LiveBar)
             .apply()
         _settings.value = s
     }
