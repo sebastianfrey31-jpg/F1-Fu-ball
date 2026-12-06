@@ -252,7 +252,7 @@ object Scheduler {
         val store = F1Store.get(context)
         val s = store.settings.value
         val now = System.currentTimeMillis()
-        val all = store.season.value.races.flatMap { r -> r.sessions.map { r to it } }
+        val all = store.season.value.allRaces.flatMap { r -> r.sessions.map { r to it } }
         val remind = if (s.remindMinutes <= 0) null else all
             .filter { (_, ses) -> s.remindPractice || !ses.key.endsWith("Practice") }
             .map { (r, ses) -> ses.time - s.remindMinutes * 60_000L to (r to ses) }

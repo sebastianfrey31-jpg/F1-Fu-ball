@@ -376,7 +376,16 @@ object Espn {
 
     fun germanTeam(name: String) = teamNames[name] ?: name
 
-    private fun germanShort(short: String, german: String) = when {
+    private val shortNames = mapOf(
+        "Slavia Prague" to "Slavia Prag", "Sparta Prague" to "Sparta Prag", "AEK Athens" to "AEK Athen", "Sporting CP" to "Sporting",
+        "Napoli" to "Neapel", "Bodo/Glimt" to "Bodø/Glimt", "Copenhagen" to "Kopenhagen", "FC Copenhagen" to "Kopenhagen",
+        "Club Brugge" to "Brügge", "Red Bull Salzburg" to "Salzburg", "Olympiacos" to "Olympiakos", "Atletico Madrid" to "Atlético",
+        "Atlético Madrid" to "Atlético", "PSV Eindhoven" to "PSV", "Juventus" to "Juventus", "Union St.-Gilloise" to "Union SG",
+        "Bayer Leverkusen" to "Leverkusen", "Eintracht Frankfurt" to "Frankfurt", "Borussia Dortmund" to "Dortmund",
+        "Paris Saint-Germain" to "Paris SG", "Hamburg SV" to "Hamburg", "Hamburger SV" to "Hamburg", "Nuremberg" to "Nürnberg",
+    )
+
+    private fun germanShort(short: String, german: String) = shortNames[short] ?: when {
         german == "FC Bayern" -> "Bayern"
         short == "Cologne" -> "Köln"
         short == "M'gladbach" || short == "Monchengladbach" -> "Gladbach"

@@ -68,19 +68,26 @@ data class F1Season(
     val lastRace: Race? = null,
     val lastResults: List<ResultRow> = emptyList(),
     val fetchedAt: Long = 0,
+    /** Kalender der nächsten Saison (wird geladen, sobald die aktuelle vorbei ist). */
+    val nextSeason: List<Race> = emptyList(),
 ) {
-    /** Nächstes Wochenende: das erste, dessen Rennen noch nicht (seit 3 Std.) vorbei ist. */
+    val allRaces: List<Race> get() = races + nextSeason
+
+    /** Alle Rennen der aktuellen Saison sind gefahren. */
+    fun seasonOver(now: Long = System.currentTimeMillis()) = races.isNotEmpty() && races.last().raceTime + 3 * 3_600_000L < now
+
+    /** Nächstes Wochenende: das erste, dessen Rennen noch nicht (seit 3 Std.) vorbei ist – auch in der nächsten Saison. */
     fun nextRace(now: Long = System.currentTimeMillis()): Race? =
-        races.firstOrNull { it.raceTime + 3 * 3_600_000L > now }
+        allRaces.firstOrNull { it.raceTime + 3 * 3_600_000L > now }
 
     /** Nächste Session (läuft gerade oder kommt als nächstes). */
     fun nextSession(now: Long = System.currentTimeMillis()): Pair<Race, Session>? =
-        races.asSequence().flatMap { r -> r.sessions.asSequence().map { r to it } }
+        allRaces.asSequence().flatMap { r -> r.sessions.asSequence().map { r to it } }
             .firstOrNull { it.second.end > now }
 
     /** Session, die laut Kalender gerade läuft (mit Puffer). */
     fun runningSession(now: Long = System.currentTimeMillis()): Pair<Race, Session>? =
-        races.asSequence().flatMap { r -> r.sessions.asSequence().map { r to it } }
+        allRaces.asSequence().flatMap { r -> r.sessions.asSequence().map { r to it } }
             .firstOrNull { now in (it.second.time - 10 * 60_000L)..(it.second.end + 30 * 60_000L) }
 }
 
@@ -206,14 +213,29 @@ object Ergast {
         "Dutch" to "Niederlande", "Italian" to "Italien", "Azerbaijan" to "Aserbaidschan", "Singapore" to "Singapur",
         "United States" to "USA", "Mexico City" to "Mexiko", "São Paulo" to "Brasilien", "Brazilian" to "Brasilien",
         "Las Vegas" to "Las Vegas", "Qatar" to "Katar", "Abu Dhabi" to "Abu Dhabi", "Madrid" to "Madrid",
-        "Spanish (Madrid)" to "Madrid",
+        "Spanish (Madrid)" to "Madrid", "Malaysian" to "Malaysia", "Malaysia" to "Malaysia", "Portuguese" to "Portugal",
+        "Turkish" to "Türkei", "Russian" to "Russland", "Korean" to "Korea", "Indian" to "Indien", "Vietnamese" to "Vietnam",
+        "South African" to "Südafrika", "Argentine" to "Argentinien", "German" to "Deutschland", "French" to "Frankreich",
+        "Styrian" to "Steiermark", "Tuscan" to "Toskana", "Eifel" to "Eifel", "Sakhir" to "Sakhir", "70th Anniversary" to "70 Jahre",
+        "Thai" to "Thailand", "Rwandan" to "Ruanda", "Moroccan" to "Marokko",
     )
 
     /** „Brazilian Grand Prix“ → „GP Brasilien“ */
     fun germanRaceName(name: String): String {
-        val base = name.removeSuffix(" Grand Prix").trim()
-        return if (name.endsWith("Grand Prix")) "GP " + (countryNames[base] ?: base) else name
+        // auch „Bahrain Grand Prix in Malaysia“ (Ersatzrennen an anderem Ort)
+        Regex("^(.+?) Grand Prix(?: in (.+))?$").find(name.trim())?.let { m ->
+            val base = m.groupValues[1].trim()
+            val place = m.groupValues[2].trim()
+            val gp = "GP " + (countryNames[base] ?: base)
+            return if (place.isBlank()) gp else "$gp (in ${countryNames[place] ?: germanCountry(place)})"
+        }
+        return name
     }
+
+    private fun germanCountry(c: String) = mapOf(
+        "Malaysia" to "Malaysia", "Portugal" to "Portugal", "Turkey" to "Türkei", "Germany" to "Deutschland", "France" to "Frankreich",
+        "Bahrain" to "Bahrain", "Saudi Arabia" to "Saudi-Arabien", "Italy" to "Italien", "Spain" to "Spanien",
+    )[c] ?: c
 }
 
 /** Teamfarben (Ergast-IDs und Live-Teamnamen). */

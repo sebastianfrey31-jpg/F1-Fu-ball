@@ -209,6 +209,9 @@ object Fmt {
             "Austria" -> "AT"; "UK", "United Kingdom" -> "GB"; "Belgium" -> "BE"; "Hungary" -> "HU"
             "Netherlands" -> "NL"; "Azerbaijan" -> "AZ"; "Singapore" -> "SG"; "Mexico" -> "MX"; "Brazil" -> "BR"
             "Qatar" -> "QA"; "UAE", "United Arab Emirates" -> "AE"; "Germany" -> "DE"; "France" -> "FR"; "Portugal" -> "PT"
+            "Malaysia" -> "MY"; "Turkey", "Türkiye" -> "TR"; "Russia" -> "RU"; "Korea", "South Korea" -> "KR"; "India" -> "IN"
+            "Vietnam" -> "VN"; "South Africa" -> "ZA"; "Argentina" -> "AR"; "Thailand" -> "TH"; "Morocco" -> "MA"; "Rwanda" -> "RW"
+            "Switzerland" -> "CH"; "Sweden" -> "SE"; "Finland" -> "FI"; "Denmark" -> "DK"
             else -> return "🏁"
         }
         return code.map { Character.toChars(0x1F1E6 + (it - 'A')).concatToString() }.joinToString("")

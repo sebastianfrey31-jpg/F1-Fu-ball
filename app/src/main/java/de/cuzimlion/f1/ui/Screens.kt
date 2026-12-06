@@ -105,6 +105,10 @@ fun HomeScreen() {
     val running = season.runningSession(now)
     val fb = rememberFootball()
     val fbLive = fb.liveFor() != null
+    // Ohne Kalender: alle 20 Sekunden still neu versuchen
+    LaunchedEffect(season.races.isEmpty()) {
+        while (store.season.value.races.isEmpty()) { kotlinx.coroutines.delay(20_000); store.refreshSeason(force = true) }
+    }
 
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = {
         refreshing = true
@@ -125,8 +129,18 @@ fun HomeScreen() {
                 )
             }
             if (season.races.isEmpty()) {
-                item { EmptyCard("Kalender wird geladen … Zieh nach unten, falls nichts kommt.") }
+                item {
+                    val err by store.seasonError.collectAsState()
+                    AppCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(if (err == null) "F1-Kalender wird geladen …" else "F1-Daten konnten nicht geladen werden", fontWeight = FontWeight.Bold)
+                            Text(err?.let { "$it – die App versucht es automatisch weiter." } ?: "Einen Moment …", color = Gray.textMuted, style = MaterialTheme.typography.bodySmall)
+                            if (err != null) OutlinedButton(onClick = { scope.launch { store.refreshSeason(force = true) } }) { Text("Jetzt erneut versuchen") }
+                        }
+                    }
+                }
             }
+            if (season.seasonOver(now) && season.drivers.isNotEmpty()) item { SeasonOverCard(season) }
             if (running != null) {
                 item {
                     val shape = RoundedCornerShape(20.dp)
@@ -180,6 +194,48 @@ fun HomeScreen() {
 fun fmtPts(p: Double) = if (p % 1.0 == 0.0) p.toInt().toString() else p.toString()
 
 @Composable
+private fun SeasonOverCard(season: de.cuzimlion.f1.data.F1Season) {
+    val nav = LocalNav.current
+    val champ = season.drivers.first()
+    val team = season.teams.firstOrNull()
+    val shape = RoundedCornerShape(24.dp)
+    Column(
+        Modifier.fillMaxWidth().glow(Gray.gold, shape, strength = 0.35f).background(Gray.card, shape)
+            .clickable { nav.tab = Tab.STANDINGS }.padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SmallCaps("Saison ${season.season} beendet", color = Gray.gold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("🏆", fontSize = 30.sp)
+            Column(Modifier.padding(start = 12.dp)) {
+                Text(champ.name, style = MaterialTheme.typography.headlineSmall)
+                Text("Weltmeister · ${champ.team} · ${champ.points} Punkte · ${champ.wins} Siege", style = MaterialTheme.typography.bodySmall, color = Gray.textMuted)
+            }
+        }
+        if (team != null) Text("Konstrukteurs-Weltmeister: ${team.name} (${team.points} P)", style = MaterialTheme.typography.bodySmall, color = Gray.textSoft)
+        Text(
+            season.nextSeason.firstOrNull()?.let { "Saison ${it.season} startet am ${Fmt.date(it.start)} – ${it.name}" }
+                ?: "Der Kalender der nächsten Saison ist noch nicht veröffentlicht.",
+            style = MaterialTheme.typography.bodySmall, color = Gray.textFaint,
+        )
+    }
+}
+
+/** Grobe Siegchancen fürs nächste Rennen aus Punkten pro Rennen, Siegen und dem letzten Ergebnis. */
+fun f1Favorites(season: de.cuzimlion.f1.data.F1Season, race: Race): List<Pair<de.cuzimlion.f1.data.DriverStanding, Double>> {
+    if (season.drivers.isEmpty() || race.season != season.season) return emptyList()
+    val done = season.races.count { it.raceTime + 3 * 3_600_000L < System.currentTimeMillis() }.coerceAtLeast(1)
+    val lastPos = season.lastResults.associate { it.code to (it.position.toIntOrNull() ?: 20) }
+    val w = season.drivers.take(12).map { d ->
+        val ppr = (d.points.toDoubleOrNull() ?: 0.0) / done
+        val form = lastPos[d.code]?.let { 1.0 + (10 - it.coerceAtMost(10)) * 0.04 } ?: 1.0
+        d to Math.pow(ppr.coerceAtLeast(0.1), 2.6) * (1 + 0.12 * d.wins) * form
+    }
+    val sum = w.sumOf { it.second }.takeIf { it > 0 } ?: return emptyList()
+    return w.map { it.first to it.second / sum }.sortedByDescending { it.second }.take(3)
+}
+
+@Composable
 private fun NextRaceCard(race: Race, now: Long) {
     val nav = LocalNav.current
     val next = race.sessions.firstOrNull { it.end > now }
@@ -198,6 +254,14 @@ private fun NextRaceCard(race: Race, now: Long) {
                 Text(race.name, style = MaterialTheme.typography.headlineSmall)
                 Text(listOf(race.circuit, race.locality).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Gray.textMuted)
             }
+        }
+        if (de.cuzimlion.f1.ui.predictionsOn()) {
+            val season by F1Store.get(LocalContext.current).season.collectAsState()
+            val fav = remember(season.fetchedAt, race.round) { f1Favorites(season, race) }
+            if (fav.isNotEmpty()) Text(
+                "Favoriten: " + fav.joinToString(" · ") { (d, p) -> "${d.code.ifBlank { d.name.substringAfterLast(' ') }} ${(p * 100).toInt()} %" },
+                style = MaterialTheme.typography.labelMedium, color = Gray.textFaint,
+            )
         }
         if (next != null) {
             val live = now >= next.time
@@ -287,14 +351,18 @@ fun CalendarScreen() {
     val now = rememberNow(30_000)
     val next = season.nextRace(now)
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    LaunchedEffect(season.races.size) {
-        val i = season.races.indexOf(season.nextRace())
+    LaunchedEffect(season.races.size, season.nextSeason.size) {
+        val n = season.nextRace()
+        val i = season.races.indexOf(n).let { if (it >= 0) it else season.nextSeason.indexOf(n).let { j -> if (j >= 0) season.races.size + 1 + j else -1 } }
         if (i > 1) listState.scrollToItem(i) // etwas Luft über dem nächsten Rennen (Index + Kopfzeile − 1)
     }
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { ScreenHeader("Kalender", subtitle = "Saison ${season.season} · Zeiten in deiner Zeitzone") }
         if (season.races.isEmpty()) item { EmptyCard("Noch kein Kalender geladen.") }
-        items(season.races, key = { it.round }) { r ->
+        val list: List<Any> = season.races + (if (season.nextSeason.isNotEmpty()) listOf("Saison ${season.nextSeason.first().season}") + season.nextSeason else emptyList())
+        items(list, key = { if (it is Race) "${it.season}-${it.round}" else it.toString() }) { item ->
+            if (item is String) { SmallCaps(item, Modifier.padding(start = 8.dp, top = 12.dp), color = F1Red); return@items }
+            val r = item as Race
             val done = r.raceTime + 3 * 3_600_000L < now
             val isNext = r == next
             val shape = RoundedCornerShape(18.dp)
@@ -335,7 +403,7 @@ fun RaceScreen(seasonYear: String, round: Int) {
     val store = remember { F1Store.get(context) }
     val nav = LocalNav.current
     val season by store.season.collectAsState()
-    val race = season.races.firstOrNull { it.season == seasonYear && it.round == round }
+    val race = season.allRaces.firstOrNull { it.season == seasonYear && it.round == round }
         ?: season.lastRace?.takeIf { it.round == round }
     var results by remember { mutableStateOf<RaceResults?>(null) }
     var loading by remember { mutableStateOf(true) }

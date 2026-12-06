@@ -72,6 +72,9 @@ class F1Store private constructor(context: Context) {
     private val mutex = Mutex()
 
     private val _season = MutableStateFlow(loadSeason())
+    private val _seasonError = MutableStateFlow<String?>(null)
+    /** Letzter Fehler beim Laden des F1-Kalenders (null = ok). */
+    val seasonError: StateFlow<String?> = _seasonError.asStateFlow()
     val season: StateFlow<F1Season> = _season.asStateFlow()
 
     private val _news = MutableStateFlow(loadNews())
@@ -129,6 +132,7 @@ class F1Store private constructor(context: Context) {
                     "drivers" to cache.getString("drivers", "").orEmpty(),
                     "teams" to cache.getString("teams", "").orEmpty(),
                     "last" to cache.getString("last", "").orEmpty(),
+                    "next" to cache.getString("next", "").orEmpty(),
                 ),
                 cache.getLong("seasonAt", 0L),
             )
@@ -147,6 +151,8 @@ class F1Store private constructor(context: Context) {
             lastRace = lastRace,
             lastResults = lastResults,
             fetchedAt = at,
+            nextSeason = raw["next"]?.takeIf { it.isNotBlank() }?.let { runCatching { Ergast.parseSchedule(it) }.getOrNull() }.orEmpty()
+                .filter { it.season != races.firstOrNull()?.season },
         )
     }
 
@@ -155,7 +161,7 @@ class F1Store private constructor(context: Context) {
         val cur = _season.value
         if (!force && cur.races.isNotEmpty() && System.currentTimeMillis() - cur.fetchedAt < 10 * 60_000L) return@withLock Result.success(cur)
         runCatching {
-            val raw = withContext(Dispatchers.IO) {
+            var raw = withContext(Dispatchers.IO) {
                 coroutineScope {
                     val schedule = async { Net.get("${Ergast.BASE}/current.json") }
                     val drivers = async { runCatching { Net.get("${Ergast.BASE}/current/driverStandings.json") }.getOrDefault("") }
@@ -165,14 +171,28 @@ class F1Store private constructor(context: Context) {
                 }
             }
             val now = System.currentTimeMillis()
-            val season = build(raw, now)
+            var season = build(raw, now)
             if (season.races.isEmpty()) error("Kein Kalender gefunden")
+            // Saison vorbei → Kalender der nächsten Saison dazuholen (sobald veröffentlicht)
+            if (season.seasonOver(now)) {
+                val year = season.season.toIntOrNull()?.plus(1)
+                val next = year?.let { y -> withContext(Dispatchers.IO) { runCatching { Net.get("${Ergast.BASE}/$y.json") }.getOrNull() } }
+                if (!next.isNullOrBlank()) { raw = raw + ("next" to next); season = build(raw, now) }
+            }
             cache.edit().apply {
                 raw.forEach { (k, v) -> if (v.isNotBlank()) putString(k, v) }
                 putLong("seasonAt", now)
             }.apply()
             _season.value = season
+            _seasonError.value = null
             season
+        }.onFailure { e ->
+            _seasonError.value = when {
+                e is java.net.UnknownHostException -> "Kein Internet"
+                e is java.net.SocketTimeoutException -> "Server antwortet nicht"
+                e.message?.contains("HTTP") == true -> "Server-Fehler (${e.message})"
+                else -> e.message ?: "Unbekannter Fehler"
+            }
         }
     }
 

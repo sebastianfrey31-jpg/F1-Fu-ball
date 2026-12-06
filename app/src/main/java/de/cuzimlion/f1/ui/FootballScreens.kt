@@ -432,6 +432,11 @@ private fun GamesView(data: FootballData, now: Long) {
     // Beim Öffnen: zum ersten Tag springen, der heute oder später ist (bzw. gerade läuft)
     val firstIdx = groups.indexOfFirst { (_, ms) -> ms.any { it.isLive || !it.isOver } }.let { if (it < 0) groups.size - 1 else it }
     val state = rememberLazyListState(initialFirstVisibleItemIndex = (firstIdx + 1).coerceAtLeast(0))
+    // Kamen die Spiele erst nach dem Öffnen an, einmal zu heute springen
+    var jumped by rememberSaveable { mutableStateOf(groups.isNotEmpty()) }
+    LaunchedEffect(groups.isNotEmpty(), comp, onlyBayern) {
+        if (groups.isNotEmpty() && (!jumped || state.firstVisibleItemIndex == 0)) { state.scrollToItem((firstIdx + 1).coerceAtLeast(0)); jumped = true }
+    }
     LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = fbPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
