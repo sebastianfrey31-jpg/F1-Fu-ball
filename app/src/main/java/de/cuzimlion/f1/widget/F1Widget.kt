@@ -115,7 +115,7 @@ private fun LiveContent(v: LiveView, size: DpSize) {
     val rows = ((size.height.value - 70) / 20).toInt().coerceIn(3, 10)
     Column(GlanceModifier.fillMaxSize()) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("● LIVE", style = style(W.live, 11, FontWeight.Bold))
+            Text(if (v.isFinished) "🏁 ZIEL" else "● LIVE", style = style(if (v.isFinished) W.text else W.live, 11, FontWeight.Bold))
             Spacer(GlanceModifier.width(6.dp))
             Text(
                 listOf(v.session, v.meeting).filter { it.isNotBlank() }.joinToString(" · "),
@@ -172,7 +172,7 @@ private fun LiveNarrow(v: LiveView, size: DpSize) {
     val rows = ((size.height.value - (if (flag != null) 96 else 74)) / 20).toInt().coerceIn(2, 12)
     Column(GlanceModifier.fillMaxSize()) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("● LIVE", style = style(W.live, 11, FontWeight.Bold), modifier = GlanceModifier.defaultWeight())
+            Text(if (v.isFinished) "🏁 ZIEL" else "● LIVE", style = style(if (v.isFinished) W.text else W.live, 11, FontWeight.Bold), modifier = GlanceModifier.defaultWeight())
             Text(v.lap?.let { l -> v.totalLaps?.let { "$l/$it" } ?: "R$l" } ?: v.remaining.orEmpty(), style = style(W.muted, 11, FontWeight.Bold))
         }
         Text(v.session, style = style(W.text, 13, FontWeight.Bold), maxLines = 1)

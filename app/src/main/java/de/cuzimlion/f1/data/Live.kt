@@ -84,6 +84,8 @@ data class LiveDriver(
     val out: Boolean,
     val tyre: String,
     val tyreAge: Int,
+    /** Nach der Zielflagge über die Linie gefahren. */
+    val finished: Boolean = false,
 )
 
 data class RaceControl(val time: Long, val lap: Int?, val category: String, val flag: String, val message: String)
@@ -104,10 +106,21 @@ data class LiveView(
     val drivers: List<LiveDriver>,
     val messages: List<RaceControl>,
     val updatedAt: Long,
+    /** Zielflagge wurde gezeigt (Rennen/Session ist vorbei, Autos fahren noch über die Linie). */
+    val chequered: Boolean = false,
 ) {
-    val isRace: Boolean get() = sessionType.equals("Race", true)
-    val isRunning: Boolean get() = status in setOf("Started", "Aborted") || (status.isBlank() && drivers.isNotEmpty())
-    val isFinished: Boolean get() = status in setOf("Finished", "Finalised", "Ends")
+    val isRace: Boolean get() = sessionType.equals("Race", true) || sessionType.equals("Sprint", true)
+    val isFinished: Boolean get() = chequered || status in setOf("Finished", "Finalised", "Ends")
+    val isRunning: Boolean get() = !isFinished && (status in setOf("Started", "Aborted") || (status.isBlank() && drivers.isNotEmpty()))
+    /** Alle (nicht ausgefallenen) Autos sind im Ziel. */
+    val allIn: Boolean get() = isFinished && drivers.filter { !it.out }.all { it.finished }
+    val finishedCount: Int get() = drivers.count { it.finished }
+    val statusLabel: String get() = when {
+        !isFinished -> ""
+        isRace && !allIn && status !in setOf("Finalised", "Ends") -> "Zielflagge – ${finishedCount} im Ziel"
+        isRace -> "Rennen beendet"
+        else -> "Session beendet"
+    }
 
     /** „Runde 12/57“ oder „noch 23:41“. */
     val progress: String get() = when {
@@ -208,7 +221,17 @@ data class LiveView(
                 )
             }.reversed()
 
+            // Zielflagge: Meldung der Rennleitung. Ab da gilt jeder als im Ziel, der seine letzte Runde beendet hat:
+            // Führender = Runde der Flagge, überrundete Autos entsprechend weniger.
+            val flag = messages.firstOrNull { it.flag.equals("CHEQUERED", true) }
+            val chequered = flag != null
             val lapCount = obj(state, "LapCount")
+            val finalLap = flag?.lap ?: lapCount?.optInt("CurrentLap")?.takeIf { it > 0 } ?: drivers.maxOfOrNull { it.laps } ?: 0
+            val isRaceType = type.equals("Race", true) || type.equals("Sprint", true)
+            val finishedDrivers = if (!chequered || !isRaceType || finalLap <= 0) drivers else drivers.map { d ->
+                val down = Regex("(\\d+)\\s*L", RegexOption.IGNORE_CASE).find(d.gap)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                d.copy(finished = !d.out && d.laps >= finalLap - down && d.laps > 0)
+            }
             val clock = obj(state, "ExtrapolatedClock")
             val remaining = clock?.optString("Remaining")?.takeIf { it.isNotBlank() }?.let { rem ->
                 val parts = rem.split(":").mapNotNull { it.toIntOrNull() }
@@ -237,9 +260,10 @@ data class LiveView(
                 airTemp = weather?.optString("AirTemp")?.takeIf { it.isNotBlank() },
                 trackTemp = weather?.optString("TrackTemp")?.takeIf { it.isNotBlank() },
                 rain = weather?.optString("Rainfall") == "1",
-                drivers = drivers,
+                drivers = finishedDrivers,
                 messages = messages.take(40),
                 updatedAt = state.lastMessageAt,
+                chequered = chequered && (state.lastMessageAt == 0L || flag!!.time == 0L || flag.time > state.lastMessageAt - 6 * 3_600_000L),
             )
         }
 

@@ -162,8 +162,11 @@ private fun SessionHeader(v: LiveView) {
             if (v.isRunning) {
                 Box(Modifier.size(9.dp).background(LiveRed, CircleShape))
                 Text(" LIVE  ", color = LiveRed, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+            } else if (v.isFinished) {
+                Text("🏁 ", style = MaterialTheme.typography.labelLarge)
+                Text(v.statusLabel.uppercase() + "  ", color = Gray.text, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
             } else {
-                SmallCaps(if (v.isFinished) "Beendet" else "Letzte Session")
+                SmallCaps("Letzte Session")
                 Text("  ")
             }
             Text(v.meeting, style = MaterialTheme.typography.labelLarge, color = Gray.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -214,6 +217,7 @@ private fun DriverLine(d: LiveDriver, v: LiveView) {
                 Text(d.tla, fontWeight = FontWeight.Bold, color = if (d.out) Gray.textFaint else Gray.text)
                 if (d.inPit) Text("  BOX", color = Gray.gold, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
                 if (d.out) Text("  AUS", color = Gray.textFaint, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
+                if (d.finished) Text("  🏁 IM ZIEL", color = Gray.green, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
             }
             Text(d.lastLap.ifBlank { d.team }, style = mono, color = Gray.textFaint, maxLines = 1)
         }

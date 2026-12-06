@@ -128,6 +128,7 @@ class LiveService : Service() {
             // Automatisch beenden: Session vorbei, oder sehr lange gelaufen
             if (v?.isFinished == true) { if (finishedSince == 0L) finishedSince = now } else finishedSince = 0L
             if (finishedSince > 0 && now - finishedSince > 15 * 60_000L) stopLive()
+            if (v?.allIn == true && finishedSince > 0 && now - finishedSince > 5 * 60_000L) stopLive()
             if (now - startedAt > 4 * 3_600_000L) stopLive()
         }
     }
@@ -181,8 +182,9 @@ class LiveService : Service() {
         val title = if (v == null || v.drivers.isEmpty()) "F1 Live – verbinde …"
         else listOf(v.meeting, v.session).filter { it.isNotBlank() }.joinToString(" · ")
         val line = v?.let { tickerLine(it) }.orEmpty()
-        val sub = listOfNotNull(v?.progress?.takeIf { it.isNotBlank() }, v?.flagLabel?.takeIf { it.isNotBlank() && it != "Grün" }).joinToString(" · ")
-        val big = v?.drivers?.take(10)?.joinToString("\n") { d -> "%2d  %s  %s".format(d.position, d.tla, gapText(d, v)) }.orEmpty()
+        val sub = if (v?.isFinished == true) v.statusLabel
+            else listOfNotNull(v?.progress?.takeIf { it.isNotBlank() }, v?.flagLabel?.takeIf { it.isNotBlank() && it != "Grün" }).joinToString(" · ")
+        val big = v?.drivers?.take(10)?.joinToString("\n") { d -> "%2d  %s  %s%s".format(d.position, d.tla, gapText(d, v), if (d.finished && d.position != 1) "  🏁" else "") }.orEmpty()
         return NotificationCompat.Builder(this, Channels.LIVE)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
@@ -220,7 +222,8 @@ class LiveService : Service() {
 
         fun gapText(d: de.cuzimlion.f1.data.LiveDriver, v: LiveView): String = when {
             d.out -> "aus"
-            d.inPit -> "Box"
+            d.position == 1 && v.isRace && d.finished -> "🏁 Sieger"
+            d.inPit && !v.isFinished -> "Box"
             d.position == 1 -> if (v.isRace) "Führung" else d.bestLap.ifBlank { "–" }
             v.isRace -> d.interval.ifBlank { d.gap }.ifBlank { "–" }
             else -> d.gap.ifBlank { "–" }
@@ -228,7 +231,8 @@ class LiveService : Service() {
 
         /** „VER · NOR +1.2 · PIA +3.4“ */
         fun tickerLine(v: LiveView, count: Int = 3): String =
-            v.drivers.take(count).joinToString(" · ") { d -> if (d.position == 1) d.tla else "${d.tla} ${gapText(d, v)}" }
+            (if (v.isFinished) "🏁 " else "") +
+                v.drivers.take(count).joinToString(" · ") { d -> if (d.position == 1) d.tla else "${d.tla} ${gapText(d, v)}" }
     }
 }
 

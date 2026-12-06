@@ -143,18 +143,21 @@ fun HomeScreen() {
             if (season.seasonOver(now) && season.drivers.isNotEmpty()) item { SeasonOverCard(season) }
             if (running != null) {
                 item {
+                    val live by de.cuzimlion.f1.data.LiveHub.view.collectAsState()
+                    val done = live?.isFinished == true && live?.drivers?.isNotEmpty() == true
                     val shape = RoundedCornerShape(20.dp)
                     Row(
                         Modifier.fillMaxWidth().glow(LiveRed, shape, strength = 0.6f).background(Gray.liveBg, shape)
                             .clickable { nav.tab = Tab.LIVE }.padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(Modifier.size(10.dp).background(LiveRed, CircleShape))
+                        if (done) Text("🏁") else Box(Modifier.size(10.dp).background(LiveRed, CircleShape))
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text("Jetzt: ${running.second.name}", style = MaterialTheme.typography.titleMedium)
-                            Text(running.first.name, style = MaterialTheme.typography.bodySmall, color = Gray.textMuted)
+                            Text(if (done) live!!.statusLabel else "Jetzt: ${running.second.name}", style = MaterialTheme.typography.titleMedium)
+                            Text(if (done) "${running.first.name} · Sieger: ${live!!.drivers.first().name}" else running.first.name,
+                                style = MaterialTheme.typography.bodySmall, color = Gray.textMuted)
                         }
-                        Text("Live ›", color = LiveRed, fontWeight = FontWeight.Bold)
+                        Text(if (done) "Ergebnis ›" else "Live ›", color = LiveRed, fontWeight = FontWeight.Bold)
                     }
                 }
             }

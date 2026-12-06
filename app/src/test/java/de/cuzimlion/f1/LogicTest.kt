@@ -262,4 +262,30 @@ class LogicTest {
         assertEquals(1, cards["Jonathan Tah"]?.red)
         assertNull(cards["Harry Kane"])
     }
+
+    @Test
+    fun chequeredFlagAndFinishers() {
+        fun state(l2: Int, l3: Int) = de.cuzimlion.f1.data.LiveState().apply {
+            reset(org.json.JSONObject("""{
+              "SessionInfo":{"Type":"Race","Name":"Race","Meeting":{"Name":"Abu Dhabi Grand Prix"}},
+              "SessionStatus":{"Status":"Started"},
+              "LapCount":{"CurrentLap":57,"TotalLaps":58},
+              "DriverList":{"1":{"Tla":"VER"},"81":{"Tla":"PIA"},"12":{"Tla":"ANT"}},
+              "TimingData":{"Lines":{
+                "1":{"Position":"1","NumberOfLaps":58,"GapToLeader":""},
+                "81":{"Position":"2","NumberOfLaps":$l2,"GapToLeader":"+1.166"},
+                "12":{"Position":"3","NumberOfLaps":$l3,"GapToLeader":"1L"}}},
+              "RaceControlMessages":{"Messages":[{"Utc":"2026-12-06T14:30:00","Lap":58,"Category":"Flag","Flag":"CHEQUERED","Message":"CHEQUERED FLAG"}]}
+            }"""))
+        }
+        var v = de.cuzimlion.f1.data.LiveView.from(state(57, 56))
+        assertTrue(v.isFinished)
+        assertFalse(v.isRunning)
+        assertEquals(listOf(true, false, false), v.drivers.map { it.finished })
+        assertEquals("Zielflagge – 1 im Ziel", v.statusLabel)
+        assertEquals("🏁 Sieger", LiveService.gapText(v.drivers[0], v))
+        v = de.cuzimlion.f1.data.LiveView.from(state(58, 57))
+        assertTrue(v.allIn)
+        assertEquals("Rennen beendet", v.statusLabel)
+    }
 }
