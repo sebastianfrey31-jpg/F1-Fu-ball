@@ -577,6 +577,7 @@ fun MatchScreen(id: String) {
             delay(40_000L)
         }
     }
+    val on = predictionsOn()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
@@ -585,7 +586,6 @@ fun MatchScreen(id: String) {
             }
         }
         if (m == null) { item { EmptyCard("Spiel nicht gefunden.") }; return@LazyColumn }
-        val on = predictionsOn()
         val pred = if (m.state == "pre" && on) Predictor.predict(m, data, details?.odds) else null
         item { MatchHero(m, now, onClick = {}, prediction = pred) }
         if (on) item { PredictionCard(m, pred) }
