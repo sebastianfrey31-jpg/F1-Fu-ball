@@ -125,12 +125,17 @@ class ScreenshotTest {
         val store = F1Store.get(rule.activity)
         val fb = FootballStore.get(rule.activity)
         val fbResult = runBlocking { store.refreshSeason(force = true); store.refreshNews(force = true); fb.refresh(force = true) }
-        val f1urls = listOf("https://api.jolpi.ca/ergast/f1/current.json", "https://api.jolpi.ca/ergast/f1/2026.json",
-            "https://api.jolpi.ca/ergast/f1/current/driverStandings.json", "https://api.openf1.org/v1/meetings?year=2026",
-            "https://api.openf1.org/v1/sessions?year=2026&session_name=Race")
-        File(dir, "f1-jolpica-probe.txt").writeText(f1urls.joinToString("\n") { u ->
-            val req = okhttp3.Request.Builder().url(u).header("User-Agent", "Mozilla/5.0 (Linux; Android 14) F1-App").build()
-            u + "\n  -> " + runCatching { de.cuzimlion.f1.data.Net.http.newCall(req).execute().use { r -> "${r.code} " + (r.body?.string() ?: "").take(300) } }.getOrElse { "FEHLER $it" }
+        val tests = listOf(
+            "https://api.jolpi.ca/ergast/f1/current.json" to "F1-App/2.0 (Android; +https://github.com/sebastianfrey31-jpg/F1-Fu-ball)",
+            "https://api.jolpi.ca/ergast/f1/current.json" to "okhttp/4.12.0",
+            "https://api.jolpi.ca/ergast/f1/current.json" to "",
+            "https://site.api.espn.com/apis/site/v2/sports/racing/f1/scoreboard" to "okhttp/4.12.0",
+            "https://site.api.espn.com/apis/v2/sports/racing/f1/standings" to "okhttp/4.12.0",
+            "https://site.api.espn.com/apis/site/v2/sports/racing/f1/scoreboard?dates=2026" to "okhttp/4.12.0",
+        )
+        File(dir, "f1-jolpica-probe.txt").writeText(tests.joinToString("\n") { (u, ua) ->
+            val req = okhttp3.Request.Builder().url(u).apply { if (ua.isNotBlank()) header("User-Agent", ua) }.build()
+            "$u [$ua]\n  -> " + runCatching { de.cuzimlion.f1.data.Net.http.newCall(req).execute().use { r -> val b = r.body?.string() ?: ""; "${r.code} ${b.length} " + b.take(1500) } }.getOrElse { "FEHLER $it" }
         })
         val probes = Comp.entries.flatMap { listOf(Espn.monthUrl(it, Espn.currentMonth()), Espn.todayUrl(it), Espn.standingsUrl(it)) }.joinToString("\n") { u ->
             u + "\n  -> " + runCatching { de.cuzimlion.f1.data.Net.get(u).let { "${it.length} Zeichen: " + it.take(100) } }.getOrElse { "FEHLER " + it }
