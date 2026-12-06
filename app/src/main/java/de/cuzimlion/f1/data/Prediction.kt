@@ -115,7 +115,7 @@ object Predictor {
             }
         }
         val rh = table.firstOrNull { it.team.id == m.home.id }; val ra = table.firstOrNull { it.team.id == m.away.id }
-        if (rh != null && ra != null) reasons += "Tabelle: ${m.home.short} Platz ${rh.rank}, ${m.away.short} Platz ${ra.rank}"
+        if (rh != null && ra != null) reasons += "${if (table === data.tables[Comp.CL]) "CL-Ligaphase" else "Bundesliga"}: ${m.home.short} Platz ${rh.rank}, ${m.away.short} Platz ${ra.rank}"
         listOf(m.home to rh, m.away to ra).forEach { (t, r) ->
             if (r != null && r.played > 0) reasons += "${t.short}: %.1f Tore und %.1f Gegentore pro Spiel".format(java.util.Locale.GERMAN,
                 r.goalsFor.toDouble() / r.played, r.goalsAgainst.toDouble() / r.played)
