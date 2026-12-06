@@ -98,14 +98,16 @@ object Absences {
         return suspended to risk
     }
 
+    // Nur eindeutige Begriffe, damit keine allgemeinen Artikel auftauchen
     private val injuryWords = listOf(
-        "verletz", "fällt aus", "fallen aus", "ausfall", "ausfälle", "muskel", "kreuzband", "zerrung", "faserriss", "bänder",
-        "pause", "comeback", "zurück im training", "fehlt", "fehlen", "sprunggelenk", "knie", "oberschenkel", "wade", "gesperrt", "sperre",
+        "verletz", "fällt aus", "fallen aus", "fällt länger", "ausfall", "muskel", "kreuzband", "zerrung", "faserriss",
+        "bänderriss", "innenband", "außenband", "sprunggelenk", "oberschenkel", "adduktoren", "reha", "comeback",
+        "gesperrt", "gelbsperre", "rotsperre", "angeschlagen", "fraglich",
     )
 
     /** kicker-Meldungen zum FC Bayern, die nach Verletzung/Ausfall klingen. */
     fun injuryNews(news: List<NewsItem>, now: Long = System.currentTimeMillis()): List<NewsItem> =
         news.filter { it.source == "kicker · FC Bayern" && now - it.publishedAt < 10L * 86_400_000L }
-            .filter { n -> val t = (n.title + " " + n.summary).lowercase(); injuryWords.any { it in t } }
+            .filter { n -> val t = n.title.lowercase(); injuryWords.any { it in t } }
             .take(5)
 }
