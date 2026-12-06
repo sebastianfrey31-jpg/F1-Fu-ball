@@ -239,9 +239,6 @@ object Scheduler {
                 ?.let { starts += it.time - 2 * 60_000L }
         }
         set(context, REQ_FCB_LIVE, ACTION_FCB_LIVE, starts.filter { it > now }.minOrNull(), null)
-    })
-        val fcbLive = if (!s.bayernLive) null else games.map { it.time - 2 * 60_000L }.firstOrNull { it > now }
-        set(context, REQ_FCB_LIVE, ACTION_FCB_LIVE, fcbLive, null)
     }
 
     private fun set(context: Context, req: Int, action: String, at: Long?, ev: Event?) {
