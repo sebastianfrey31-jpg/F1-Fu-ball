@@ -1,0 +1,19 @@
+Verbindung: ERROR
+Fehler: Aushandeln: HTTP 403
+Session: null / null / Status null
+Fahrer: null -> null
+Meldungen: null
+
+Ablauf:
+OPTIONS 403, Cookie: false
+negotiate 403: <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<HTML><HEAD><META
+OPTIONS 403, Cookie: false
+negotiate 403: <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<HTML><HEAD><META
+OPTIONS 403, Cookie: false
+negotiate 403: <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<HTML><HEAD><META
+OPTIONS 403, Cookie: false
+negotiate 403: <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<HTML><HEAD><META
